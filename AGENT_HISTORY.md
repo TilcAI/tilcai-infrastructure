@@ -5218,3 +5218,55 @@ Implementados contratos Solana experimentales, identidad case-sensitive, cliente
 ### Salida
 
 Se implementó el piloto de emisión Solana Devnet autenticado por tenant. La prueba del API finalizó SCA + ATA mediante el fork y comprobó firmas e idempotencia. La rampa expone una estimación indicativa BOB→USDC con destino ATA. El plugin x402 activo no anuncia Solana. Pendientes el acceso privado persistente al relayer desde producción, la habilitación del tenant Willfolks, el cobro y payout de rampa, y un facilitador SVM exact v2. Contrato y evidencia en docs/solana-willfolks-pilot.md y Notion Dev Docs.
+
+## 2026-11-28T03:52:18Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** feat/add-sepolia
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> create una rama para lo que es agragar la la red de sepolia haste un push de main en esta rama solo crea lo que es la rama
+
+### Salida
+
+Creé y subí `feat/add-sepolia` desde `main` (`7eeb859`). Ya estás en esa rama.
+
+El registro obligatorio quedó en `AGENT_HISTORY.md`, sin commit.
+
+## 2026-11-28T03:56:20Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** feat/add-sepolia
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> agraga lo que es la red de sepolia para el ralayer x402 de tilcai y que sea sepolia usdc toma como referencia lo que ya se tiene
+
+### Salida
+
+Agregué Sepolia al relayer x402 en `feat/add-sepolia`, siguiendo la configuración existente:
+
+- Red: `eip155:11155111`.
+- Relayer: `ethereum-sepolia-relayer`.
+- [USDC de Circle](https://developers.circle.com/stablecoins/usdc-contract-addresses): `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`.
+
+Validé la configuración, ambos RPC y 7 escenarios del smoke. La suite general quedó bloqueada por un `401` al instalar `@tilcai/core`.
+
+Para activarlo falta reconstruir/desplegar la imagen del relayer y disponer de ETH de Sepolia para gas.
+
+## 2026-11-28T04:06:03Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** feat/add-sepolia
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> haste un commit de lo que isiste
+
+### Salida
+
+Commit creado en `feat/add-sepolia`: `feat(relayer): add Sepolia USDC support to x402`.

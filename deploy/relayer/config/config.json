@@ -25,6 +25,18 @@
       }
     },
     {
+      "id": "ethereum-sepolia-relayer",
+      "name": "Ethereum Sepolia Relayer",
+      "network": "sepolia",
+      "paused": false,
+      "signer_id": "local-signer",
+      "notification_id": "tilcai-monitor",
+      "network_type": "evm",
+      "policies": {
+        "min_balance": 0
+      }
+    },
+    {
       "id": "stellar-example",
       "name": "Stellar Testnet Relayer",
       "network": "testnet",
@@ -89,6 +101,14 @@
             "relayer_id": "monad-testnet-relayer",
             "assets": [
               "0x534b2f3A21130d7a60830c2Df862319e593943A3"
+            ]
+          },
+          {
+            "network": "eip155:11155111",
+            "type": "evm",
+            "relayer_id": "ethereum-sepolia-relayer",
+            "assets": [
+              "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
             ]
           },
           {

@@ -238,6 +238,16 @@ Los contratos no están auditados. Los comandos y variables Fuji de este ejemplo
 testnet; la configuración y la verificación de sus despliegues en mainnet se describen en
 [`deploy/MAINNET_DEPLOYMENT.md`](deploy/MAINNET_DEPLOYMENT.md).
 
+## x402 con USDC en Ethereum Sepolia
+
+La configuración testnet del facilitador x402 incluye Ethereum Sepolia (`eip155:11155111`)
+con el relayer `ethereum-sepolia-relayer` y el
+[USDC de Circle](https://developers.circle.com/stablecoins/usdc-contract-addresses)
+`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` (6 decimales). Usa el mismo firmante de
+testnet que Fuji y Monad, y paga el gas en ETH de Sepolia. Requiere reconstruir y actualizar
+la imagen del relayer; la API CCTP sigue usando sus redes actuales. Configuración y
+verificación en [la guía de despliegue](deploy/README.md#configuración-y-secretos).
+
 ## Monad Testnet
 
 Monad Testnet (`eip155:10143`, dominio CCTP 15) es otra red de origen EVM junto a Avalanche Fuji,

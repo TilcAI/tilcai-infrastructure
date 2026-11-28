@@ -16,6 +16,7 @@ assert.equal(list.success, true);
 const expected = new Map([
   ['avalanche-fuji-relayer', 'avalanche-fuji-testnet'],
   ['monad-testnet-relayer', 'monad-testnet'],
+  ['ethereum-sepolia-relayer', 'sepolia'],
   ['stellar-example', 'testnet'],
 ]);
 const results = [];
@@ -30,5 +31,9 @@ for (const [id, network] of expected) {
   results.push({ id, network, address: relayer.address, balanceAtomic: status.balance, pending: status.pending_transactions_count });
 }
 const supported = await (await get('/api/v1/plugins/x402/call/supported')).json();
-assert.ok(JSON.stringify(supported).includes('eip155:10143'), 'x402 must advertise Monad testnet');
-console.log(JSON.stringify({ ready: true, relayers: results, monadX402: true }, null, 2));
+assert.ok(Array.isArray(supported.kinds), 'x402 /supported must return kinds');
+for (const network of ['eip155:10143', 'eip155:11155111']) {
+  assert.ok(supported.kinds.some(kind => kind?.network === network && kind.scheme === 'exact'),
+    `x402 must advertise exact on ${network}`);
+}
+console.log(JSON.stringify({ ready: true, relayers: results, monadX402: true, sepoliaX402: true }, null, 2));

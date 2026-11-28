@@ -29,7 +29,7 @@ Archivos de esta carpeta:
 | --- | --- |
 | `Dockerfile`, `entrypoint.sh` | Imagen de TilcAI |
 | `relayer/Dockerfile`, `relayer/entrypoint.sh` | Capa de TilcAI sobre la imagen del relayer |
-| `relayer/config/` | `config.json` (relayers, firmante, plugin) y las redes Avalanche y Stellar. Sin secretos |
+| `relayer/config/` | `config.json` (relayers, firmante, plugin) y las redes Avalanche, Monad, Ethereum Sepolia y Stellar. Sin secretos |
 | `build.sh` | Construye y, con `PUSH=1`, publica las imágenes |
 | `docker-compose.yml`, `.env.example` | Las tres piezas en un host |
 | `docker-compose.mainnet.yml`, `.env.mainnet.example` | Preparación aislada de Mainnet; no arrancar en esta fase |
@@ -93,17 +93,37 @@ contratos, la operación y lo pendiente están en [`MAINNET_DEPLOYMENT.md`](MAIN
 | `PORT` | no | Si la plataforma lo define, el relayer escucha ahí |
 
 El keystore es la identidad on-chain del relayer: sus direcciones pagan el gas (AVAX en Fuji,
-MON en Monad Testnet, XLM en Stellar). **En testnet, reutiliza el keystore de test que ya tiene fondos; nunca lo uses
+MON en Monad Testnet, ETH en Sepolia, XLM en Stellar). **En testnet, reutiliza el keystore de test que ya tiene fondos; nunca lo uses
 en mainnet.** Con uno nuevo hay que fondear
-ambas cuentas antes de arrancar: el relayer de Stellar queda deshabilitado mientras su cuenta
+las cuentas en cada red antes de arrancar: el relayer de Stellar queda deshabilitado mientras su cuenta
 no exista en la red.
 
-`config.json` define tres relayers (`avalanche-fuji-relayer`, `monad-testnet-relayer`,
-`stellar-example`) con el mismo firmante y el plugin `x402` para `eip155:43113`, `eip155:10143` y
-`stellar:testnet`. Otras redes se añaden
+`config.json` define cuatro relayers (`avalanche-fuji-relayer`, `monad-testnet-relayer`,
+`ethereum-sepolia-relayer`, `stellar-example`) con el mismo firmante y el plugin `x402` para
+`eip155:43113`, `eip155:10143`, `eip155:11155111` y `stellar:testnet`. Otras redes se añaden
 ahí y en `relayer/config/networks/`.
 
-**Avisos del relayer.** Los dos relayers envían sus avisos (cada cambio de estado de una
+**Ethereum Sepolia con USDC (x402).** El relayer `ethereum-sepolia-relayer` usa la red
+`sepolia` (chain ID `11155111`) definida en `relayer/config/networks/ethereum.json`, con
+RPC públicos, gas en ETH y EIP-1559. El plugin permite únicamente el USDC de Circle en esa
+red: `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` (6 decimales), según las
+[direcciones oficiales de USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses).
+Su dominio EIP-712 es `name: "USDC"`, `version: "2"`; los clientes x402 deben usar esos
+valores en `paymentRequirements.extra` al firmar la autorización EIP-3009.
+La definición sigue los valores de [OpenZeppelin Relayer v1.8.0](https://github.com/OpenZeppelin/openzeppelin-relayer/blob/v1.8.0/config/networks/ethereum.json),
+con 6 confirmaciones y un tiempo de bloque estimado de 12 segundos.
+
+Para usarla, fondear la dirección EVM de `local-signer` con ETH de Sepolia para el gas;
+el pagador debe tener USDC de Sepolia (disponible en el [faucet de Circle](https://faucet.circle.com/)).
+Reconstruir la imagen del relayer con `RELAYER_BASE` inmutable y actualizar la imagen del
+servicio: `deploy/server/compose.yml` fija un digest anterior y desplegar solo la API no
+incorpora esta configuración. Después, `GET /api/v1/plugins/x402/call/supported` debe
+anunciar `scheme: "exact"` con `network: "eip155:11155111"`. Desde el contenedor de TilcAI,
+`node /ruta/a/scripts/smoke-relayer.mjs` comprueba los cuatro relayers y el soporte x402 de
+Monad y Sepolia, sin enviar transacciones. Esta incorporación corresponde al facilitador
+x402; las rutas CCTP, cuentas y vaults de la API conservan sus redes actuales.
+
+**Avisos del relayer.** Los cuatro relayers envían sus avisos (cada cambio de estado de una
 transacción, un relayer que se deshabilita) a la notificación `tilcai-monitor` de
 `config.json`: un webhook a `http://tilcai:8787/v1/webhooks/relayer`, firmado con
 `WEBHOOK_SIGNING_KEY`. Esa URL es la de Compose; donde TilcAI tenga otra dirección (Cloud

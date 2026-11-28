@@ -1,0 +1,24 @@
+{
+  "networks": [
+    {
+      "average_blocktime_ms": 12000,
+      "chain_id": 11155111,
+      "explorer_urls": [
+        "https://sepolia.etherscan.io"
+      ],
+      "features": [
+        "eip1559"
+      ],
+      "is_testnet": true,
+      "network": "sepolia",
+      "required_confirmations": 6,
+      "rpc_urls": [
+        "https://ethereum-sepolia-rpc.publicnode.com",
+        "https://1rpc.io/sepolia"
+      ],
+      "symbol": "ETH",
+      "tags": [],
+      "type": "evm"
+    }
+  ]
+}
