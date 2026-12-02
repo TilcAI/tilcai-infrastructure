@@ -8,9 +8,9 @@
 # Base images by version and digest: a tag can be republished with different contents. The Node version
 # matches .nvmrc (test/unit/supply-chain.test.ts checks it); update both, and the digest, on purpose.
 ARG NODE_IMAGE=node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
-ARG LITESTREAM_VERSION=0.3.13
+ARG LITESTREAM_IMAGE=litestream/litestream:0.3.13@sha256:027eda2a89a86015b9797d2129d4dd447e8953097b4190e1d5a30b73e76d8d58
 
-FROM litestream/litestream:${LITESTREAM_VERSION} AS litestream
+FROM ${LITESTREAM_IMAGE} AS litestream
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS deps
