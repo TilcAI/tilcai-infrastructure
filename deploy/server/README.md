@@ -40,12 +40,12 @@ referencia inmutable y actualizarla deliberadamente al cambiar dependencias.
 ## Dependencia privada de Core
 
 Infraestructura depende de Core para IDs, contratos de errores y transiciones de pagos.
-Sus fuentes se descargan del repositorio original al construir; no se versionan copias aquí.
-CI requiere el secret `CORE_READ_TOKEN`, con permiso Contents:read limitado al repositorio
-TilcAI/tilcai-core. No usar un token personal con acceso general. La referencia está fijada
-a un commit en el workflow y checkout no persiste las credenciales.
+Se instala como el paquete privado `@tilcai/core` de GitHub Packages, en la versión que fija
+`package-lock.json` (alias `tilcai-core`). CI lo lee con el token del job (`packages: read`) y la
+imagen lo recibe como secreto `npmrc` de BuildKit, nunca dentro de una capa. Antes de 0.1.0 se
+descargaban las fuentes con un secret `CORE_READ_TOKEN`; ese camino ya no existe.
 
-Si falta ese acceso, CI se detiene antes de construir o desplegar y conserva la versión activa.
+Si falta ese acceso, `npm ci` falla con 401 y CI se detiene antes de construir.
 La eliminación de la copia del árbol actual no borra los commits históricos ni imágenes anteriores.
 
 ## Validación del 2 de noviembre de 2026
