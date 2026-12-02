@@ -1,5 +1,11 @@
 # Despliegue continuo en saul-tilcai-lor
 
+> **Estado al 2/12 (SEC-16):** la publicación en GHCR y el job `deploy` están **desactivados**
+> desde [#58](https://github.com/TilcAI/tilcai-infrastructure/pull/58) (5/11). Un push a `main` ya no
+> actualiza el servidor: lo que corre ahí se consulta en el host (`.current_tag`), como explica
+> [la guía de cadena de suministro](../../docs/supply-chain.md#qué-está-desplegado). Lo que sigue
+> describe el esquema para cuando se reactive con una aprobación propia.
+
 El esquema sigue el manual de Fexpo Backend: GitHub Actions ejecuta lint, typecheck,
 unitarios y smoke de la imagen real; publica la misma imagen con SHA y llama por SSH a
 un wrapper restringido. El servidor mantiene lock, espera healthchecks y restaura la
