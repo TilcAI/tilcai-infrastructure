@@ -220,7 +220,7 @@ test("QR mock over HTTP: Vendis's endpoints with Vendis's tokens, from login to 
   await t.close();
 });
 
-test("QR mock simulator: the host itself, the simulator key or a service key; nobody else", async () => {
+test("QR mock simulator: the simulator key or a service key; the host itself only in development mode", async () => {
   const t = api({ ...QR, QR_MOCK_SIMULATOR_KEY: "llave-del-simulador" });
   const token = await vendisToken(t.app);
   await t.app.inject({ method: "POST", url: "/mock/vendis/api/v1/devices/simple-qr/generate", headers: { authorization: `Bearer ${token}` }, payload: qrBody() });
@@ -240,8 +240,10 @@ test("QR mock simulator: the host itself, the simulator key or a service key; no
   assert.equal((html.body.match(/<button/g) ?? []).length, 1);
   assert.match(html.body, />Simular depósito<\/button>/);
   assert.match(html.body, /Bs 23\.84/);
-  assert.equal((await page("", "127.0.0.1")).statusCode, 200);
-  assert.equal((await t.app.inject({ url: "/mock/vendis", remoteAddress: "127.0.0.1" })).statusCode, 200);
+  // SEC-04: loopback is not a credential outside the development mode (a local proxy would make anyone loopback).
+  assert.equal((await page("", "127.0.0.1")).statusCode, 401);
+  assert.equal((await t.app.inject({ url: "/mock/vendis", remoteAddress: "127.0.0.1" })).statusCode, 401);
+  assert.equal((await t.app.inject({ method: "POST", url: "/mock/vendis/simulate/deposit", remoteAddress: "::1", payload: {} })).statusCode, 401);
   assert.equal((await page("", OUTSIDE, t.auth)).statusCode, 200);
 
   const pending = await t.app.inject({ url: "/mock/vendis/simulate/pending?key=llave-del-simulador", remoteAddress: OUTSIDE });
@@ -249,9 +251,14 @@ test("QR mock simulator: the host itself, the simulator key or a service key; no
   // The button, pressed from outside with the key: pays the QR on screen.
   const paid = await t.app.inject({ method: "POST", url: "/mock/vendis/simulate/deposit?key=llave-del-simulador", remoteAddress: OUTSIDE, payload: {} });
   assert.deepEqual([paid.statusCode, paid.json().data.status], [200, "Pagado"]);
-  const nothing = await t.app.inject({ method: "POST", url: "/mock/vendis/simulate/deposit", payload: {} });
+  const nothing = await t.app.inject({ method: "POST", url: "/mock/vendis/simulate/deposit?key=llave-del-simulador", payload: {} });
   assert.deepEqual([nothing.statusCode, nothing.json().message], [404, "No hay ningún QR pendiente de pago"]);
   await t.close();
+
+  const dev = api({ ...QR, TILCAI_DEV_LOOPBACK: "true" });
+  assert.equal((await dev.app.inject({ url: "/mock/vendis/", remoteAddress: "127.0.0.1" })).statusCode, 200);
+  assert.equal((await dev.app.inject({ url: "/mock/vendis/", remoteAddress: OUTSIDE })).statusCode, 401);
+  await dev.close();
 });
 
 test("QR mock: switched off, its paths do not exist and the health check says so", async () => {
