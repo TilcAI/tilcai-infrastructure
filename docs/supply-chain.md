@@ -5,7 +5,7 @@ Inventario y procedimiento de [SEC-16](https://github.com/TilcAI/tilcai-infrastr
 lo que corre en un servidor. Un `main` actualizado no significa un servidor actualizado (ver
 [Qué está desplegado](#qué-está-desplegado)).
 
-`test/unit/supply-chain.test.ts` comprueba los puntos marcados con ✔ en cada `npm test`. Solo lee
+`test/unit/supply-chain.test.ts` (8 pruebas) comprueba los puntos marcados con ✔ en cada `npm test`. Solo lee
 archivos del repositorio: no descarga imágenes ni consulta registros.
 
 ## Runtime y gestor de paquetes
@@ -14,7 +14,9 @@ archivos del repositorio: no descarga imágenes ni consulta registros.
 |---|---|---|
 | Node | **24.23.0** | `.nvmrc` ✔; `engines` `>=24.0.0 <25` ✔; CI con `node-version-file` ✔; imagen `node:24.23.0-bookworm-slim` ✔ |
 | Gestor | **npm** | `package-lock.json` (lockfileVersion 3) es el único lockfile ✔ |
-| Instalación | `npm ci --ignore-scripts` | CI y `npm run verify:clean`; el Dockerfile usa `npm ci` |
+| Instalación | `npm ci --ignore-scripts` | CI y `npm run verify:clean` |
+| Imagen | `npm ci --omit=dev --ignore-scripts` ✔ | Solo dependencias de producción y ningún script de instalación. `tsx` es de producción ✔ porque el contenedor arranca con `node --import tsx` |
+| Versiones directas | exactas ✔ | Ningún `^` ni `~` en `package.json`; el Core por alias `npm:@tilcai/core@x.y.z` |
 
 Con Node 22.16 fallan 17 tests de `node:sqlite`; Node 25 no está probado. pnpm no se usa en este
 repositorio (la web sí lo usa, en su propio repositorio).
@@ -111,3 +113,12 @@ Un `gh auth token` sin el scope `read:packages` recibe 401 de GitHub Packages
 - **`tools/solana`** tiene su propio `package-lock.json` y no está cubierto por este test.
 - **MCP y SDK** consumen el mismo `@tilcai/core`; su instalación limpia se comprueba en sus repositorios.
 - Este inventario fija referencias; **no** verifica firmas ni procedencia (SLSA, cosign) de las imágenes.
+
+## Verificación de esta entrega (2/12/2026)
+
+- Instalación limpia con el paquete publicado `@tilcai/core@0.1.0` (antes, enlace local): `npm ci --ignore-scripts`,
+  lint, typecheck y 330/330 tests en Node 24.22.1.
+- Imagen simulada sin Docker: `npm ci --omit=dev --ignore-scripts` (224 paquetes, sin eslint ni typescript-eslint) y
+  `node --import tsx src/apps/api/main.ts` respondió `/health` con `ok: true`. La construcción real de la imagen
+  corre en el job `verify` de CI.
+- Las pruebas de `supply-chain.test.ts` fallan al deshacer un pin de Action, uno de Redis o un `if: ${{ false }}`.
