@@ -46,6 +46,17 @@ test("supply chain: every base image of the API is pinned by digest", () => {
   }
 });
 
+test("supply chain: the image installs runtime dependencies only, without install scripts", () => {
+  const install = dockerfile.match(/^RUN .*npm ci.*$/m)?.[0] ?? "";
+  assert.match(install, /--omit=dev/);
+  assert.match(install, /--ignore-scripts/);
+  // The container starts with `node --import tsx` (deploy/entrypoint.sh): tsx is a runtime dependency.
+  assert.match(read("deploy/entrypoint.sh"), /node --import tsx/);
+  const pkg = JSON.parse(read("package.json"));
+  assert.ok(pkg.dependencies.tsx, "tsx must be in dependencies");
+  assert.equal(pkg.devDependencies.tsx, undefined);
+});
+
 test("supply chain: deployment manifests pin third-party images by digest", () => {
   const manifests = ["deploy/docker-compose.yml", "deploy/docker-compose.mainnet.yml", "deploy/server/compose.yml", "deploy/cloud-run/relayer.service.yaml", "deploy/cloud-run/tilcai.service.yaml"];
   let checked = 0;
