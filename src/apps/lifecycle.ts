@@ -20,6 +20,8 @@ export function announceStart(ctx: AppContext): void {
       qrMock: Boolean(ctx.qrMock),
       monitorPush: Boolean(ctx.forwarder),
       relayerWebhookSigned: Boolean(ctx.runtime.relayerWebhookSigningKey),
+      // Trusting this host without credentials must be visible wherever the process announces itself.
+      devLoopback: ctx.env.TILCAI_DEV_LOOPBACK,
     },
   });
 }
