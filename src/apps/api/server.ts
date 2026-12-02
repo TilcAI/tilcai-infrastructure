@@ -191,7 +191,7 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
 
   registerMonitorRoutes(app, ctx);
   if (ctx.qrMock) {
-    registerQrMock(app, { mock: ctx.qrMock, apiKeys: keys, simulatorKey: ctx.env.QR_MOCK_SIMULATOR_KEY, callbackUrl: ctx.env.QR_MOCK_CALLBACK_URL });
+    registerQrMock(app, { mock: ctx.qrMock, apiKeys: keys, simulatorKey: ctx.env.QR_MOCK_SIMULATOR_KEY, callbackUrl: ctx.env.QR_MOCK_CALLBACK_URL, devLoopback });
   }
 
   if (ctx.qrCollect) {
