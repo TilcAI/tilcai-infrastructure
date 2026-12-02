@@ -142,13 +142,23 @@ test("relayer webhook: signed by the relayer it is stored once; anything else is
   await t.close();
 });
 
-test("relayer webhook: without a signing key only the relayer on this host is trusted", async () => {
-  const t = api();
+test("relayer webhook: without a signing key nothing is trusted, unless the development mode trusts this host", async () => {
   const headers = { "content-type": "application/json" };
-  assert.equal((await t.app.inject({ method: "POST", url: "/v1/webhooks/relayer", remoteAddress: OUTSIDE, headers, payload: notification })).statusCode, 401);
-  assert.equal((await t.app.inject({ method: "POST", url: "/v1/webhooks/relayer", headers, payload: notification })).statusCode, 200);
-  assert.equal((await t.events("?type=relayer.transaction_update")).length, 1);
-  await t.close();
+  const post = (t: ReturnType<typeof api>, remoteAddress?: string) => t.app.inject({ method: "POST", url: "/v1/webhooks/relayer", headers, payload: notification, ...(remoteAddress ? { remoteAddress } : {}) });
+
+  // SEC-04: a local proxy makes any sender look like loopback, so loopback alone proves nothing.
+  const normal = api();
+  assert.equal((await post(normal, OUTSIDE)).statusCode, 401);
+  assert.equal((await post(normal)).statusCode, 401);
+  assert.equal((await post(normal, "::1")).statusCode, 401);
+  assert.equal((await normal.events("?type=relayer.transaction_update")).length, 0);
+  await normal.close();
+
+  const dev = api({ TILCAI_DEV_LOOPBACK: "true" });
+  assert.equal((await post(dev, OUTSIDE)).statusCode, 401);
+  assert.equal((await post(dev)).statusCode, 200);
+  assert.equal((await dev.events("?type=relayer.transaction_update")).length, 1);
+  await dev.close();
 });
 
 test("relayer webhook: the transaction is tied to the payout TilcAI sent with it", async () => {
