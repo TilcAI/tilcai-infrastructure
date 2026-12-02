@@ -135,7 +135,7 @@ Raíz del repositorio: manifiestos, reglas de colaboración y orientación gener
 | [implementación.md](../implementación.md) | Brief histórico de preparación mainnet: estado de partida, requisitos y verificaciones esperadas. Describe una etapa del trabajo; para el comportamiento vigente deben leerse configuración, herramientas y runbook mainnet. |
 | [package-lock.json](../package-lock.json) | Resolución exacta de dependencias del backend usada por `npm ci`, CI y el Dockerfile. Debe acompañar cambios del manifiesto para reproducir instalaciones del paquete privado y sus dependencias. |
 | [package.json](../package.json) | Manifiesto principal ESM: dependencias de Fastify, Zod, viem, Stellar, Solana, SQLite nativo y Core; scripts de API, worker, CLI y comprobaciones. Declara Node >=22.20; contenedores y CI usan la versión mayor 24. |
-| [pnpm-lock.yaml](../pnpm-lock.yaml) | Lockfile alternativo presente como archivo local no seguido al iniciar la tarea. El flujo versionado de CI y Docker usa npm y `package-lock.json`; su existencia no cambia automáticamente el gestor de paquetes del proyecto. |
+| [.nvmrc](../.nvmrc) | Versión exacta de Node (24.23.0) para desarrollo, CI y la imagen. `pnpm-lock.yaml` se eliminó en SEC-16: npm y `package-lock.json` son el único gestor y lockfile ([cadena de suministro](supply-chain.md)). |
 | [tsconfig.json](../tsconfig.json) | Configura TypeScript estricto, módulos NodeNext, objetivo ES2023 y comprobación sin emitir JavaScript. Incluye `src` y `test`; la herramienta Solana mantiene además su propia configuración. |
 
 ### `.github/`
@@ -152,7 +152,7 @@ Automatización de comprobaciones, construcción y pasos de publicación/desplie
 
 | Archivo | Responsabilidad y relación con el proyecto |
 | --- | --- |
-| [ci-cd.yml](../.github/workflows/ci-cd.yml) | Pipeline: instala con Node 24, ejecuta lint, tipos, unitarios, pruebas Python y evidencia TTL; en eventos aplicables construye y comprueba la imagen. Publicación GHCR y despliegue están deshabilitados con `if: false`; los push solo de Markdown se ignoran. |
+| [ci-cd.yml](../.github/workflows/ci-cd.yml) | Pipeline: instala con la versión de `.nvmrc` y Actions fijadas por commit, ejecuta lint, tipos, unitarios, pruebas Python y evidencia TTL; en eventos aplicables construye y comprueba la imagen. Publicación GHCR y despliegue están deshabilitados con `if: false`; los push solo de Markdown se ignoran. |
 
 ### `contracts/`
 
