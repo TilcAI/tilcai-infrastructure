@@ -51,13 +51,18 @@ export class MockProvider implements QrProvider {
     try {
       const s = this.mock.status(providerRef);
       const state: CollectionState = s.status === "Pagado" ? "PAID" : s.status === "Anulado" ? "CANCELLED" : s.status === "Fallido" ? "ERROR" : "PENDING";
-      const p = s.payments.at(-1);
       return {
         state,
         message: null,
-        payment: p
-          ? { amountCents: toCents(p.payment_amount), paidAt: parseVendisDate(p.payment_date)?.toISOString() ?? null, payerName: p.payment_name, payerBank: p.payment_bank, payerAccount: null, bankReference: null }
-          : null,
+        // The mock's payments are append-only: their position is a stable id (a real bank sends its own).
+        payments: s.payments.map((p, i) => ({
+          amountCents: toCents(p.payment_amount),
+          paidAt: parseVendisDate(p.payment_date)?.toISOString() ?? null,
+          payerName: p.payment_name,
+          payerBank: p.payment_bank,
+          payerAccount: null,
+          bankReference: `mock-${providerRef}-${i + 1}`,
+        })),
       };
     } catch (e) {
       if (e instanceof QrMockError) throw new ProviderError(this.id, "rejected", String(e.body.message));

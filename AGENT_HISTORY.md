@@ -9405,3 +9405,210 @@ Push realizado a `origin/main`. Se conservaron tus cambios y los dos commits ent
 Validación: 324 tests unitarios, 5 Python y 5 TTL, typecheck, lint y comprobaciones de rutas correctos.
 
 Notion sincronizado: [organización](https://app.notion.com/p/4292dc79a42581f6b3c0c6ffd796bcf7), [API](https://app.notion.com/p/4292dc79a4258116949fe76201bb0b13) y [redes](https://app.notion.com/p/4292dc79a425813c9e39cb7ae924495c).
+
+## 2026-12-01T20:30:00Z · JHAMILCALI · Claude Code (claude-sonnet-5-5)
+
+- **Sesión:** 63b37e53-7b15-4392-afed-78a78cb3396a
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> para lo que es esta issue crea una rama "\[SEC-06\]\[P1\] Conciliar importe bancario antes de considerar cobro completo #65" y esto es las instruciones \[guía rápida y especificación de SEC-06: R06, separar estado bancario y conciliación monetaria, no inventar monto/hora, pagos parciales, QR abierto y multiuso con referencias únicas, pruebas sintéticas, documentación y runbook\] quiero que analices bien y planifiques que es lo que se hara y como se dara la soluciion pero primero para la nueva rama traete lo que es de main con esos cambios ya empieza a trabajar
+
+### Salida
+
+Rama `fix/sec-06-bank-amount-reconciliation` creada desde `origin/main` (d19383a). Cambio sin commit en el árbol de trabajo. `refresh` ya no inventa importe ni hora: el estado del banco (`bank_status`) y la conciliación (`reconciliation`: NONE, PARTIAL, COVERED, UNVERIFIED, LEGACY) son campos separados y `status` es PAID solo con COVERED (los pagos contados, cada referencia bancaria una vez, alcanzan el pedido). Los proveedores devuelven todos los pagos (`payments[]`); `toCents` rechaza más de 2 decimales; migración 12 (`qr_collection_payments` + columnas; ordinal provisional; marca LEGACY los PAID previos); documentación en `docs/qr-reconciliation.md` con decisiones pendientes, runbook SQL y riesgo residual. Verificación: 332/332 tests (8 nuevos; 4 fallan con el comportamiento anterior), typecheck y lint limpios. Límites: mapeos bancarios sin respuesta real, dependencia SEC-16 (#75) no leída (`gh` sin sesión), revisión independiente y Notion dev\_docs pendientes (MCP de Notion no disponible). Sin pagos, bancos ni despliegues.
+
+## 2026-12-02T00:53:08Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> lo que hizo claude fue lo siguinte que es "Creé la rama fix/sec-06-bank-amount-reconciliation desde origin/main (d19383a) y dejé SEC-06 implementada, sin commit ni push. La suite completa pasa (332/332, 8 pruebas nuevas), con typecheck y lint limpios, todo con datos sintéticos y sin banco real.
+>
+> Qué hacía mal el código
+>
+> En qrcollect/service.ts, cuando el banco decía PAID, el servicio rellenaba lo que faltaba:
+>
+> - Sin payment: ponía el importe pedido y la hora del servidor.
+> - Con amountCents en null: ponía el importe pedido.
+> - Importe menor: conservaba PAID sin comprobar la cobertura.
+> - Baneco: tomaba solo el último pago (.at(-1)), así que un QR multiuso no se sumaba.
+> - toCents: truncaba en silencio, por ejemplo "1.239" pasaba a 1.23.
+>
+> Cómo queda
+>
+> - Dos campos separados: bank\_status guarda lo que dijo el banco, sin tocar. reconciliation (NONE, PARTIAL, COVERED, UNVERIFIED, LEGACY) guarda cómo se compara el dinero contado con el pedido.
+> - status es PAID solo si la conciliación es COVERED: los pagos contados deben alcanzar el pedido. Es el único estado sobre el que un consumidor puede entregar.
+> - Pagos contados una vez: cada pago se guarda por su referencia bancaria en la tabla nueva qr\_collection\_payments. El total sale de ahí en una sola transacción, así que sondeos, webhooks repetidos y reinicios no suman dos veces. Un pago sin referencia o sin importe válido no se cuenta.
+> - No se inventa nada: sin monto o sin hora, esos campos quedan en null. PAID sin detalle queda PENDING y, al vencer el QR, EXPIRED, con la conciliación a la vista.
+> - Cambia el significado de PAID: antes era "el banco dijo pagado", ahora es "los pagos contados cubren el pedido". Un consumidor que dependía de PAID con pago parcial deja de recibirlo.
+> - JSON y migración: los campos nuevos solo se añaden al JSON de la API. La migración 12 marca como LEGACY los PAID anteriores, sin darlos por buenos.
+> - Pruebas: las 8 nuevas cubren PAID sin detalle, montos inválidos, parcial con suma exacta tras reinicio, multiuso, duplicado, cambio de importe, excedente y la migración. Con el comportamiento anterior, 4 de ellas fallan.
+> - Documentación: docs/qr-reconciliation.md tiene la política, el runbook SQL y los riesgos. También actualicé api-endpoints.md, qr-providers.md y el índice, y agregué la entrada en AGENT\_HISTORY.md.
+>
+> Para correr las pruebas compilé tilcai-core desde el repo hermano (feat/shared-core-contracts) en node\_modules. No se versiona.
+>
+> Decisiones tuyas, de Saúl y de Omar
+>
+> - Un excedente entrega, informa el sobrante y avisa con severidad warning.
+> - Un parcial no entrega y cierra como EXPIRED con el dinero retenido en el banco.
+> - Un pago sin referencia bancaria se bloquea como UNVERIFIED.
+>
+> Riesgos y pendientes
+>
+> - No verificado con el banco real: los mapeos de Baneco y ATC salen de su documentación. Si transactionId de Baneco se repite entre pagos de un mismo QR, un multiuso cuenta como un solo pago, lo que bloquea la entrega y no la adelanta.
+> - Migración 12 provisional: hay que coordinarla con las otras ramas de seguridad antes de integrar.
+> - Pagos tardíos: lo que llegue después de PAID o EXPIRED no se concilia. Para pedidos conviene single\_use.
+> - SEC-16 (#75) sin leer: gh no tiene sesión y es dependencia HARD, así que no sé si cambia qrcollect ni migrations.ts.
+> - Pendientes de proceso: la revisión independiente y la documentación en Notion dev\_docs. El MCP de Notion no estaba disponible, así que no se sincronizó nada.
+>
+> Si quieres, hago el commit con el trailer de co-autoría y el push para que abras el PR." y lo que es mi issue es la siguinte "## Guía rápida para desarrollar esta issue
+>
+> **Prioridad:** P1 · alta. Prioridad de tratamiento, no prueba de incidente. **Fuente:** R06 del [informe de seguridad](https://www.notion.so/41c2dc79a425819f8457f6051edeeb05), revisión 2026-11-18.
+>
+> ### ¿Qué ocurre hoy?
+>
+> Si el banco devuelve PAID sin payment, el servicio inventa el importe esperado y la hora actual. Si existe payment pero su amountCents es null, también sustituye por el importe esperado. Si devuelve un importe menor, conserva PAID sin exigir cobertura. Baneco toma el último elemento de payment; no concilia aquí el acumulado para QR multiuso. El backend no libera automáticamente USDC desde este flujo, por lo que una pérdida financiera exige que el consumidor interprete PAID como pago completo.
+>
+> ### ¿Por qué tenemos que hacerlo?
+>
+> Cerrar el riesgo R06 con evidencia reproducible y conservar los controles existentes. La revisión fue local: no atribuir exposición o compromiso a una instancia desplegada sin verificar su versión y configuración.
+>
+> ### Qué hacer, paso a paso
+>
+> 1. Revalidar HEAD, las ubicaciones y el entorno antes de modificar; consultar las issues relacionadas y acordar migración/compatibilidad.
+> 2. Separar estado bancario y conciliación monetaria; no inventar monto/hora; definir pagos parciales, QR abierto y multiuso con referencias únicas.
+> 3. Implementar regresiones locales con datos sintéticos, registrar resultado y límites, y actualizar documentación dev\_docs y runbook.
+>
+> ### ¿Cómo sabemos que quedó bien?
+>
+> - [ ] PAID sin detalle, monto inválido, pago parcial o duplicado no habilita entrega; varios abonos se concilian de forma exacta y sin doble cómputo.
+> - [ ] Adjuntar pruebas, comandos/versiones, cambios de comportamiento y riesgo residual; revisión independiente.
+>
+> ### Decisiones y coordinación
+>
+> Responsable @JHAMILCALI; revisan @SaulChoque y @OmarQV. La ventana del roadmap es estimación de capacidad, no compromiso del responsable. Decisiones de producto, garantías financieras y activación se registran antes de producir efectos.
+>
+> ---
+>
+> > **Seguridad TilcAI · SEC-06 · P1 · Implementación**
+>
+> **Hallazgos:** R06  
+> **Responsable:** @JHAMILCALI  
+> **Revisores propuestos:** @SaulChoque y @OmarQV  
+> **Workstream:** Seguridad backend · infraestructura y servicios  
+> **Base auditada:** Infrastructure `59917c41d6b45e56ea2b5467dca446cc868c5fba`; Web `df64d055d4bd3d6647ad59b8f08dfd359334d33e`. Revalidar al implementar.
+>
+> ## Especificación completa del plan de seguridad
+>
+> - **Identificación:** SEC-06; R06; tilcai-infrastructure; 5 días laborables estimados; estado inicial Backlog por dependencia.
+> - **Contexto/evidencia:** `src/modules/qrcollect/service.ts:232-259`; `src/modules/qrcollect/providers/baneco.ts:173-180`; `providers/atc.ts:151-157,169-178`; `src/modules/qrcollect/routes.ts:46-49`.. Paths sin prefijo corresponden a Infrastructure, excepto R06 si su sección indica otro repositorio.
+> - **Alcance:** Separar estado bancario y conciliación monetaria; no inventar monto/hora; definir pagos parciales, QR abierto y multiuso con referencias únicas. Coordinación transversal cuando cambien Core, MCP, SDK, laboratorio o web; no ampliar autoridad financiera como efecto lateral.
+> - **Invariantes:** idempotencia, importes atómicos exactos, separación de entorno/tenant, conservación de reservas inciertas y secretos fuera de código/logs.
+> - **Dependencias HARD:** [SEC-16](https://github.com/TilcAI/tilcai-infrastructure/issues/75). El orden por persona también reserva capacidad; no convierte tareas independientes en bloqueos técnicos.
+> - **Planificación:** inicio 2026-11-26, objetivo de finalización 2026-12-02; fechas orientativas de roadmap, sujetas a capacidad y evidencia. No son fechas reales de cierre.
+> - **DoD:** aceptación verificable, revisión de PR, documentación y trazabilidad; mitigación desplegada solo cuando haya evidencia de activación.
+>
+> ## Checklist de aceptación
+>
+> - [ ] PAID sin detalle, monto inválido, pago parcial o duplicado no habilita entrega; varios abonos se concilian de forma exacta y sin doble cómputo.
+> - [ ] Pruebas negativas, compatibilidad y recuperación pertinentes ejecutadas sin fondos reales.
+> - [ ] Dependencias HARD cerradas o integración acordada documentada antes de considerar completada.
+> - [ ] Revisión por @SaulChoque y @OmarQV y documentación en Notion dev\_docs con enlace de PR/evidencia.
+>
+> ## Seguridad y coordinación
+>
+> - Esta issue autoriza trabajo de desarrollo y pruebas sintéticas; no concede por sí sola permiso para pagos, broadcasts, rotación de secretos reales, cambios de producción o despliegues.
+> - Si faltan accesos, toolchain o staging, registrar bloqueo; no marcar el riesgo resuelto por una prueba que no se ejecutó.
+> - Las investigaciones existentes #32, #33 y #34 conservan alcance/aceptación; no duplicar sus conclusiones ni afirmar doble pago/compromiso no demostrado.
+> - SEC-06 identifica este plan de seguridad; no equivale a N-xx ni TIL-xx históricos.
+> " primro entiende el plan para empezar a hacer lo que es la isue
+
+### Salida
+
+Entendí el objetivo: **un cobro solo debe habilitar entrega cuando los pagos bancarios verificables, contados una sola vez, cubran el importe pedido**. Que el banco diga `PAID` no basta.
+
+Revisé el repositorio: estamos en `fix/sec-06-bank-amount-reconciliation`, HEAD `d19383a`, con los cambios de Claude sin commit. Su implementación aborda el problema principal, pero **SEC-06 todavía no cumple todos los criterios de cierre**.
+
+Encontré dos puntos concretos:
+
+- **SEC-16 sí pudo consultarse.** Exige instalación limpia de Core y checks reproducibles. La compilación manual en `node_modules` que reportó Claude no demuestra ese requisito. La dependencia debe cerrarse o tener una integración acordada y documentada. [Issue SEC-16](https://github.com/TilcAI/tilcai-infrastructure/issues/75).
+- **Los cobros antiguos conservan `status: PAID` con conciliación `LEGACY`.** La API los sigue exponiendo así. Esto deja una excepción a la garantía «PAID implica cobertura verificada» y requiere resolver migración y compatibilidad con los consumidores.
+
+El plan para continuar es:
+
+1. **Acordar la base de integración:** SEC-16, dependencia Core reproducible y numeración definitiva de la migración.
+2. **Revisar la implementación existente:** cobertura exacta, referencias únicas, aislamiento por tenant y entorno, concurrencia entre sondeos/webhooks y recuperación tras fallos o reinicios.
+3. **Precisar las políticas pendientes:** excedentes, parciales al vencer, pagos sin referencia, QR con importe modificable, multiuso y pagos tardíos. Las propuestas de Claude siguen pendientes de aprobación de producto/finanzas.
+4. **Ejecutar y registrar la evidencia:** pruebas negativas, compatibilidad, migración y recuperación; después suite completa, typecheck y lint, con comandos y versiones desde una instalación limpia.
+5. **Completar documentación y revisión:** actualizar el runbook, sincronizar Notion dev\_docs cuando esté disponible y obtener la revisión de @SaulChoque y @OmarQV.
+
+Por ahora hice el análisis preliminar y registré esta respuesta en `AGENT_HISTORY.md`. No modifiqué la implementación ni repetí las 332 pruebas reportadas. El MCP de Notion no está disponible; su sincronización continúa pendiente.
+
+## 2026-12-02T01:05:44Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> ok realiza ya lo planificado
+
+### Salida
+
+Reforcé SEC-06 sobre el trabajo de Claude, en `fix/sec-06-bank-amount-reconciliation`, sin commit ni push.
+
+- La conciliación guarda pagos y estado en una transacción y conserva los conflictos de importe, incluso si después llegan montos inválidos.
+- Las respuestas concurrentes no sobrescriben cierres ni duplican eventos de pago.
+- Los históricos pasan a `ERROR/LEGACY`, con su evidencia anterior archivada.
+- **Validación:** 346/346 pruebas unitarias, lint y typecheck correctos; además, 5 pruebas TTL y 5 Python offline sobre una exportación Linux.
+
+Dejé el [runbook](C:/proyectos 2026/tilcAI/tilcai-infrastructure/docs/qr-reconciliation.md) y la [evidencia con comandos y límites](C:/proyectos 2026/tilcAI/tilcai-infrastructure/docs/evidence/sec06-2026-12-02.md).
+
+**La issue sigue pendiente de cierre:** instalación limpia de Core bloqueada por `401`, coordinación de SEC-16/migración, aprobación financiera, revisión de Saúl y Omar y Notion sin instalar/conectar. Los pagos tardíos requieren conciliación manual.
+
+La revisión automática rechazó la limpieza del directorio temporal con el motivo «blocked by policy»; quedó intacto.
+
+## 2026-12-02T01:39:44Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> ok ya realisaste lo que es la issue no?
+
+### Salida
+
+Sí, **la implementación y la documentación local están hechas**: 346/346 pruebas, lint y typecheck correctos.
+
+**La issue todavía no está lista para cerrarse**: faltan la instalación limpia de Core (bloqueada por `401`), coordinación de SEC-16/migración, aprobación de políticas financieras, revisión de Saúl y Omar y sincronización con Notion.
+
+Los cambios siguen **sin commit ni push**, y no se desplegaron.
+
+## 2026-12-02T13:57:04Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> realiza lo que es el commit para esa issue que este para que este ya la issue
+
+### Salida
+
+Commit creado en `fix/sec-06-bank-amount-reconciliation`:
+
+`fix(qr): reconcile bank amounts before marking collections paid`
+
+Incluye implementación, pruebas, documentación e historial para SEC-06 (#65). La versión del código coincide con la validada: 346/346 pruebas, lint y typecheck correctos.
+
+Sin push. La issue conserva sus pendientes de SEC-16/Core, migración, aprobación financiera, revisiones y Notion. Los cambios de formato previos en entradas antiguas del historial quedaron fuera del commit y permanecen en tu árbol de trabajo.

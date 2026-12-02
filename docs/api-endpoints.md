@@ -339,9 +339,13 @@ Fuente: [rutas](../src/modules/qrcollect/routes.ts), [servicio](../src/modules/q
 
 ### Representación de collection
 
-El objeto se devuelve directamente, sin `{collection:...}`: `id`, `reference`, `status`, `status_message`, `provider`, `provider_ref`, `amount`, `currency:"BOB"`, `description`, `single_use`, `modify_amount`, `expires_at`, `payment`, `attempts`, `created_at`, `updated_at`; algunas respuestas incluyen `qr_image` base64 PNG. `payment` es null salvo PAID y contiene importe, fecha y campos bancarios devueltos por el proveedor.
+El objeto se devuelve directamente, sin `{collection:...}`: `id`, `reference`, `status`, `status_message`, `provider`, `provider_ref`, `amount`, `currency:"BOB"`, `description`, `single_use`, `modify_amount`, `expires_at`, `bank_status`, `reconciliation`, `payment`, `attempts`, `created_at`, `updated_at`; algunas respuestas incluyen `qr_image` base64 PNG. `payment` es null salvo PAID y contiene el importe conciliado (suma exacta de los pagos contados), fecha y campos bancarios tal como los devolvió el proveedor (la fecha queda null si no la envió). `bank_status` es lo último que dijo el banco; `reconciliation` es `{state, expected, received, remaining, surplus, note}` con `state` NONE, PARTIAL, COVERED, UNVERIFIED o LEGACY.
 
-Estados: PENDING, PAID, CANCELLED, EXPIRED, ERROR. Los callbacks solo provocan una verificación con el emisor. **Límite actual:** `refresh` puede completar un importe ausente con el solicitado y la fecha ausente con la hora local; PAID por sí solo no acredita una conciliación bancaria exacta ni autoriza automáticamente una rampa o payout. No hay unión automática QR→vault.
+Estados: PENDING, PAID, CANCELLED, EXPIRED, ERROR. Los callbacks solo provocan una verificación con el emisor. **SEC-06:** `status` es PAID solo cuando `reconciliation.state` es COVERED, es decir, cuando los pagos que el banco listó (cada referencia bancaria una vez) suman al menos el importe pedido; el servicio ya no inventa importe ni hora. PAID sin detalle o un monto inválido no prueban cobertura; un parcial queda PENDING y, al vencer, EXPIRED. Un duplicado cuenta una sola vez y no completa artificialmente el pedido. Detalle, decisiones pendientes y runbook en [qr-reconciliation.md](qr-reconciliation.md). No hay unión automática QR→vault ni autoriza por sí mismo una rampa o payout.
+
+Los `PAID` previos a SEC-06 pasan a `ERROR/LEGACY`, con `bank_status: PAID` y `payment: null`; los campos anteriores se archivan para revisión manual,
+sin sumarlos al dinero contado. Los conflictos de importe persisten entre sondeos y reinicios. Los campos JSON añadidos requieren revisar consumidores
+con esquemas estrictos; la nueva semántica de `status` requiere revisar cualquier integración que habilite entrega.
 
 ### 26. POST `/v1/qr`
 

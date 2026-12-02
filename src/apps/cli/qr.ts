@@ -90,7 +90,8 @@ switch (cmd) {
     }
     const c = await svc.get(LEGACY_TENANT_ID, id);
     show(c);
-    if (c.status === "PAID") console.log(`  pagado Bs ${centsToAmount(c.paidAmountCents ?? c.amountCents)} por ${c.payerName ?? "?"} (${c.payerBank ?? "?"})`);
+    console.log(`  banco: ${c.bankStatus} · conciliación: ${c.reconciliation} · recibido Bs ${centsToAmount(c.paidAmountCents ?? 0)} de Bs ${centsToAmount(c.amountCents)}${c.reconciliationNote ? ` (${c.reconciliationNote})` : ""}`);
+    if (c.status === "PAID") console.log(`  pagado por ${c.payerName ?? "?"} (${c.payerBank ?? "?"})`);
     break;
   }
   case "cancel": {

@@ -144,7 +144,7 @@ webhooks se autentican con su propio secreto.
 | POST | `/v1/qr/webhooks/baneco?key=<secreto>` | `{payment:{qrId,…}}`; responde `{responseCode:0}` |
 
 Estados: `PENDING`, `PAID` (con `payment{amount, paid_at, payer_name, payer_bank, payer_account,
-bank_reference}`), `CANCELLED`, `EXPIRED`, `ERROR`. Errores: `INVALID_INPUT` 400, `NOT_FOUND` 404,
+bank_reference}`; solo cuando `reconciliation.state` es `COVERED`, ver [qr-reconciliation.md](qr-reconciliation.md)), `CANCELLED`, `EXPIRED`, `ERROR`. `bank_status` es el estado del banco sin tocar. Errores: `INVALID_INPUT` 400, `NOT_FOUND` 404,
 `UNSUPPORTED` 409, `ALL_PROVIDERS_FAILED`/`PROVIDER_ERROR` 502, `NO_PROVIDER` 503.
 
 Eventos del tablero: `qr.collection_created` (advertencia si emitió un respaldo),
@@ -192,10 +192,12 @@ npm run qr -- cancel <id>
 
 ### Pruebas automáticas
 
-`npm test -- test/unit/qrcollect.test.ts` (18 casos, `fetch` simulado, sin red): vector AES del
+`node --import tsx --test test/unit/qrcollect.test.ts` (`fetch` simulado, sin red): vector AES del
 banco, cuerpo y cabeceras de cada API, renovación de token, límites de campos, mapeo de estados,
 cadena de fallback de tres proveedores, omitidos, cortacircuito, idempotencia, interrupción del
-proveedor, caducidad, cancelación, modo mock y webhooks.
+proveedor, caducidad, cancelación, modo mock y webhooks. SEC-06 añade conciliación exacta, conflictos persistentes,
+concurrencia, recuperación de SQLite y migración segura de históricos. Ver [política y runbook](qr-reconciliation.md)
+y [evidencia del 2026-12-02](evidence/sec06-2026-12-02.md); la instalación limpia de Core sigue pendiente por un `E401` del registro privado.
 
 ## 5. Lo que falta
 
@@ -207,6 +209,7 @@ proveedor, caducidad, cancelación, modo mock y webhooks.
   sondeo. ATC no documenta reintentos ni firma del webhook, por eso la pasarela siempre confirma.
 - **Cancelación en ATC**, **`ATC.API.CUENTA.DIGITAL`** y la conciliación diaria
   (`GET api/qrsimple/v2/paidQR/{yyyyMMdd}` de Baneco) quedan sin implementar.
+- **Mapeos de pago sin respuesta real** (SEC-06): la conciliación usa la referencia bancaria como identidad del pago (`transactionId` en Baneco, `numeroOrdenAch` en ATC). Hay que verificarlos con un QR pagado, y uno multiuso, en sandbox.
 - **Desembolso**: la pasarela detecta el pago y emite `qr.collection_paid`; el desembolso del vault
   por un QR pagado sigue siendo el flujo del mock de Vendis y no está conectado a esta pasarela.
 - `ATC_ESTABLISHMENT_ID` / `ATC_ESTABLISHMENT_NAME`: en producción son los del comercio habilitado.

@@ -42,10 +42,10 @@ export async function callJson(provider: ProviderId, fetchImpl: typeof fetch, ur
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 export const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : null);
 
-/** "1.5" or 1.5 → 150 cents; null when it is not an amount with at most 2 decimals. */
+/** "1.5" or 1.5 → 150 cents; null when it is not an amount with at most 2 significant decimals ("1.239" is refused, not truncated). */
 export function toCents(v: unknown): number | null {
   const text = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : "";
-  const m = /^(\d{1,9})(?:\.(\d{1,2}))?\d*$/.exec(text);
+  const m = /^(\d{1,9})(?:\.(\d{1,2})0*)?$/.exec(text);
   if (!m) return null;
   return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
 }

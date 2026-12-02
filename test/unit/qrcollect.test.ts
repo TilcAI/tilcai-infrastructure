@@ -1,11 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
-import { CollectionError, ProviderError, type ProviderId, type QrProvider } from "../../src/modules/qrcollect/domain.ts";
+import { CollectionError, ProviderError, type ProviderId, type ProviderPayment, type QrProvider } from "../../src/modules/qrcollect/domain.ts";
 import { AtcProvider, deriveWebhookSecret } from "../../src/modules/qrcollect/providers/atc.ts";
 import { BANECO_LIMITS, BanecoProvider } from "../../src/modules/qrcollect/providers/baneco.ts";
 import { MockProvider } from "../../src/modules/qrcollect/providers/mock.ts";
-import { registerQrCollectRoutes } from "../../src/modules/qrcollect/routes.ts";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync, rmdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate, openDatabase } from "../../src/db/sqlite.ts";
+import { collectionJson, registerQrCollectRoutes } from "../../src/modules/qrcollect/routes.ts";
 import { SqliteCollectionRepository } from "../../src/modules/qrcollect/repository.ts";
 import { QrCollectionService } from "../../src/modules/qrcollect/service.ts";
 import { silentLogger } from "../../src/shared/log.ts";
@@ -139,7 +144,7 @@ test("baneco: status codes 0/1/9, the payment of a paid QR, and cancel", async (
   assert.equal((await p.status("void")).state, "CANCELLED");
   const paid = await p.status("paid");
   assert.equal(paid.state, "PAID");
-  assert.deepEqual(paid.payment, { amountCents: 120, paidAt: "2021-06-14T17:06:29", payerName: "PEDRO PEREZ", payerBank: "1016", payerAccount: "******1913", bankReference: "T1" });
+  assert.deepEqual(paid.payments, [{ amountCents: 120, paidAt: "2021-06-14T17:06:29", payerName: "PEDRO PEREZ", payerBank: "1016", payerAccount: "******1913", bankReference: "T1" }]);
   await p.cancel("pending");
   assert.deepEqual(http.calls.at(-1)!.body, { qrId: "pending" });
 });
@@ -196,7 +201,8 @@ test("atc: verify states, payment data, and error bodies", async () => {
   const p = new AtcProvider("simple", ATC, http.impl);
   assert.equal((await p.status("1")).state, "PENDING");
   assert.equal((await p.status("3")).state, "EXPIRED");
-  assert.deepEqual((await p.status("2")).payment, { amountCents: 1250, paidAt: "2026-10-15T15:00:00", payerName: "ANA", payerBank: "BNB", payerAccount: "***55", bankReference: "ACH9" });
+  assert.deepEqual((await p.status("2")).payments, [{ amountCents: 1250, paidAt: "2026-10-15T15:00:00", payerName: "ANA", payerBank: "BNB", payerAccount: "***55", bankReference: "ACH9" }]);
+  assert.deepEqual((await p.status("1")).payments, [], "the importe of a pending QR is the amount asked for, not a payment");
   await assert.rejects(p.status("9"), (e: unknown) => e instanceof ProviderError && e.kind === "rejected" && /TRANSACCION_NO_ENCONTRADA/.test(e.message));
   await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "http" && e.httpStatus === 500 && /QR_GENERATION_ERROR|Error al generar/.test(e.message));
   assert.equal((p as QrProvider).cancel, undefined, "ATC documents no cancel");
@@ -209,13 +215,15 @@ test("atc: verify states, payment data, and error bodies", async () => {
 /** A scriptable provider. */
 function fake(id: ProviderId, o: { configured?: boolean; failIssue?: string[] | "always"; states?: Array<string> } = {}) {
   const calls = { generate: 0, status: 0, cancel: 0 };
-  const p: QrProvider & { calls: typeof calls; failing: boolean; state: "PENDING" | "PAID" | "CANCELLED" | "EXPIRED" | "ERROR"; down: boolean } = {
+  const p: QrProvider & { calls: typeof calls; failing: boolean; state: "PENDING" | "PAID" | "CANCELLED" | "EXPIRED" | "ERROR"; down: boolean; payments: ProviderPayment[] | null } = {
     id,
     label: id,
     calls,
     failing: o.failIssue === "always",
     state: "PENDING",
     down: false,
+    /** What the bank lists; null = the default single payment of Bs 12.50 once the state is PAID. */
+    payments: null,
     configured: () => o.configured ?? true,
     async generate() {
       calls.generate++;
@@ -225,7 +233,8 @@ function fake(id: ProviderId, o: { configured?: boolean; failIssue?: string[] | 
     async status() {
       calls.status++;
       if (p.down) throw new ProviderError(id, "network", "ECONNRESET");
-      return { state: p.state, message: null, payment: p.state === "PAID" ? { amountCents: 1250, paidAt: "2026-10-15T15:00:00", payerName: "ANA", payerBank: "BNB", payerAccount: null, bankReference: "ACH1" } : null };
+      const dflt = p.state === "PAID" ? [{ amountCents: 1250, paidAt: "2026-10-15T15:00:00", payerName: "ANA", payerBank: "BNB", payerAccount: null, bankReference: "ACH1" }] : [];
+      return { state: p.state, message: null, payments: p.payments ?? dflt };
     },
   };
   return p;
@@ -485,4 +494,412 @@ test("forcing a provider (dev path and POST /v1/qr field): no fallback outside m
   assert.equal(normal.statusCode, 201, "without the field the fallback chain still works");
   assert.equal(normal.json().provider, "atc-simple");
   await prod.app.close();
+});
+
+// ── SEC-06: the bank's state is not an amount ───────────────────────────────
+
+const bankPay = (ref: string | null, cents: number | null, over: Partial<ProviderPayment> = {}): ProviderPayment => ({
+  amountCents: cents,
+  paidAt: "2026-10-15T15:00:00",
+  payerName: "ANA",
+  payerBank: "BNB",
+  payerAccount: null,
+  bankReference: ref,
+  ...over,
+});
+const counted = (g: ReturnType<typeof gateway>, id: string) => ({ ...(g.db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS total, count(*) AS n FROM qr_collection_payments WHERE collection_id = ?").get(id) as { total: number; n: number }) });
+const paidEvents = (g: ReturnType<typeof gateway>) => eventsOf(g.monitor.list({}), "qr.collection_paid");
+/** The one rule that matters to a caller: PAID only when the counted payments reach the amount. */
+function assertSafe(c: { status: string; reconciliation: string; paidAmountCents: number | null; amountCents: number }) {
+  if (c.status === "PAID") {
+    assert.equal(c.reconciliation, "COVERED");
+    assert.ok((c.paidAmountCents ?? 0) >= c.amountCents, "PAID without enough counted money");
+  }
+}
+
+test("SEC-06: PAID without detail invents no amount or time, delivers nothing and ends as EXPIRED", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [];
+  const c = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(c);
+  assert.equal(c.status, "PENDING");
+  assert.equal(c.bankStatus, "PAID");
+  assert.equal(c.reconciliation, "UNVERIFIED");
+  assert.equal(c.paidAmountCents, null, "no amount made up from the one asked for");
+  assert.equal(c.paidAt, null, "no time made up from the clock");
+  assert.deepEqual(counted(g, q.id), { total: 0, n: 0 });
+  assert.equal(paidEvents(g).length, 0);
+
+  g.clock.advance(20 * 60_000);
+  const late = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(late);
+  assert.equal(late.status, "EXPIRED");
+  assert.equal(late.reconciliation, "UNVERIFIED", "what the bank said stays visible after it closes");
+  assert.equal(paidEvents(g).length, 0);
+  assert.equal(eventsOf(g.monitor.list({}), "qr.collection_closed").at(-1)?.severity, "warning");
+});
+
+test("SEC-06: a payment without a valid amount or bank reference is not counted", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("A1", null), bankPay("A2", 0), bankPay(null, 1250)];
+  const c = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(c);
+  assert.equal(c.status, "PENDING");
+  assert.equal(c.reconciliation, "UNVERIFIED");
+  assert.match(c.reconciliationNote ?? "", /no payment can be counted/);
+  assert.deepEqual(counted(g, q.id), { total: 0, n: 0 });
+  assert.equal(paidEvents(g).length, 0);
+});
+
+test("SEC-06: an amount below the QR is a partial payment: nothing is delivered and several payments add up exactly, across a restart", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service); // Bs 12.50
+  a.state = "PAID"; // the bank closes the QR on the first payment, even if it is short
+  a.payments = [bankPay("P1", 500)];
+  const first = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(first);
+  assert.equal(first.status, "PENDING");
+  assert.equal(first.reconciliation, "PARTIAL");
+  assert.equal(first.paidAmountCents, 500);
+  const json = collectionJson(first, { withImage: false });
+  assert.deepEqual([json.status, json.payment, json.reconciliation.received, json.reconciliation.remaining], ["PENDING", null, "5.00", "7.50"]);
+
+  await g.service.get(LEGACY_TENANT_ID, q.id); // the same payment reported again (a poll, a webhook)
+  assert.deepEqual(counted(g, q.id), { total: 500, n: 1 });
+
+  // A restarted process over the same database keeps counting from what is stored.
+  const again = new QrCollectionService({ repo: new SqliteCollectionRepository(g.db), providers: [a], mode: "live", clock: g.clock, log: silentLogger, events: g.monitor });
+  a.payments = [bankPay("P1", 500), bankPay("P2", 750)];
+  const done = await again.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(done);
+  assert.equal(done.status, "PAID");
+  assert.equal(done.reconciliation, "COVERED");
+  assert.equal(done.paidAmountCents, 1250, "exact sum, each payment once");
+  assert.equal(paidEvents(g).length, 1);
+});
+
+test("SEC-06: a multi-use QR that the bank still calls pending is paid once its listed payments reach the amount", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service, { singleUse: false });
+  a.payments = [bankPay("M1", 400), bankPay("M2", 400)];
+  const some = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assert.deepEqual([some.status, some.reconciliation, some.paidAmountCents], ["PENDING", "PARTIAL", 800]);
+  a.payments = [bankPay("M1", 400), bankPay("M2", 400), bankPay("M3", 450)];
+  const full = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(full);
+  assert.deepEqual([full.status, full.bankStatus, full.reconciliation, full.paidAmountCents], ["PAID", "PENDING", "COVERED", 1250]);
+});
+
+test("SEC-06: a duplicated payment is counted once and a changed amount for a counted payment blocks delivery", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("D1", 700), bankPay("D1", 700)]; // the same payment twice in one answer
+  const dup = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(dup);
+  assert.deepEqual([dup.status, dup.reconciliation, dup.paidAmountCents], ["PENDING", "PARTIAL", 700]);
+  assert.equal(counted(g, q.id).n, 1);
+
+  a.payments = [bankPay("D1", 1300)]; // the bank now says that payment was bigger: do not trust either
+  const clash = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(clash);
+  assert.deepEqual([clash.status, clash.reconciliation, clash.paidAmountCents], ["PENDING", "UNVERIFIED", 700]);
+  assert.deepEqual(counted(g, q.id), { total: 700, n: 1 });
+});
+
+test("SEC-06: an overpayment still delivers, with the surplus and a warning; a closed bank state next to covering payments does not", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("O1", 2000)];
+  const over = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(over);
+  assert.equal(over.status, "PAID");
+  const json = collectionJson(over, { withImage: false });
+  assert.deepEqual([json.reconciliation.state, json.reconciliation.surplus, json.payment?.amount], ["COVERED", "7.50", "20.00"]);
+  assert.equal(paidEvents(g)[0]?.severity, "warning");
+
+  const b = fake("atc-simple");
+  const h = gateway([b]);
+  const r = await ask(h.service);
+  b.state = "CANCELLED";
+  b.payments = [bankPay("C1", 1250)];
+  const odd = await h.service.get(LEGACY_TENANT_ID, r.id);
+  assertSafe(odd);
+  assert.deepEqual([odd.status, odd.reconciliation], ["CANCELLED", "UNVERIFIED"]);
+});
+
+test("SEC-06: providers read every payment, refuse amounts with extra decimals and never take a pending QR's importe as a payment", async () => {
+  const http = router({
+    "POST api/authentication/authenticate": () => ({ body: { token: jwt(1800), responseCode: 0 } }),
+    "GET statusQR/multi": () => ({
+      body: {
+        statusQrCode: 0,
+        responseCode: 0,
+        payment: [
+          { transactionId: "T1", amount: 5, paymentDate: "2026-10-15T00:00:00", paymentTime: "10:00:00" },
+          { transactionId: "T2", amount: "7.5" },
+          { transactionId: "T3", amount: 1.239 },
+          { amount: 3 },
+        ],
+      },
+    }),
+  });
+  const p = new BanecoProvider(BANECO, http.impl);
+  const s = await p.status("multi");
+  assert.equal(s.state, "PENDING");
+  assert.deepEqual(s.payments.map((x) => [x.bankReference, x.amountCents]), [["T1", 500], ["T2", 750], ["T3", null], [null, 300]]);
+  assert.equal(s.payments[1]!.paidAt, null, "a missing date stays missing");
+  const atc = new AtcProvider("simple", ATC, router({
+    "POST oauth-client-credentials": () => ({ body: { access_token: "tok", expires_in: 3600 } }),
+    "GET verify/7": () => ({ body: { success: true, data: { estado: "PAGADO" } } }),
+  }).impl);
+  assert.deepEqual((await atc.status("7")).payments.map((x) => x.amountCents), [null], "PAGADO without importe carries no amount");
+});
+
+test("SEC-06: collections paid before the migration are marked LEGACY, not vouched for", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  migrate(db, 11);
+  const row = (id: string, status: string) =>
+    db
+      .prepare(
+        `INSERT INTO qr_collections (id, tenant_id, provider, provider_ref, provider_reference, amount_cents, currency, description, single_use, modify_amount,
+           status, expires_at, image_base64, attempts_json, paid_amount_cents, created_at, updated_at) VALUES (?, 't', 'baneco', ?, '1', 1250, 'BOB', 'x', 1, 0, ?, 'e', 'i', '[]', ?, 'c', 'u')`,
+      )
+      .run(id, id, status, status === "PAID" ? 1250 : null);
+  row("qrc_old_paid", "PAID");
+  row("qrc_old_open", "PENDING");
+  migrate(db);
+  const r = (id: string) => ({ ...(db.prepare("SELECT status, bank_status, reconciliation FROM qr_collections WHERE id = ?").get(id) as object) });
+  assert.deepEqual(r("qrc_old_paid"), { status: "ERROR", bank_status: "PAID", reconciliation: "LEGACY" });
+  assert.deepEqual(r("qrc_old_open"), { status: "PENDING", bank_status: "PENDING", reconciliation: "NONE" });
+  const legacy = new SqliteCollectionRepository(db).get("qrc_old_paid")!;
+  assertSafe(legacy);
+  assert.equal(legacy.paidAmountCents, null, "an inferred amount is not counted money");
+  assert.equal(collectionJson(legacy, { withImage: false }).payment, null);
+  assert.equal(db.prepare("SELECT amount_cents FROM qr_collection_legacy_payments WHERE collection_id = ?").get(legacy.id)?.amount_cents, 1250, "preserve the old evidence for manual review");
+  migrate(db); // re-running startup cannot restore the old PAID or duplicate the archive
+  assert.equal(db.prepare("SELECT count(*) AS n FROM qr_collection_legacy_payments").get()?.n, 1);
+  db.close();
+});
+
+test("SEC-06: only nonempty references and positive safe integer cents enter the ledger", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  a.state = "PAID";
+  for (const payment of [bankPay("", 1250), bankPay("   ", 1250), bankPay("fraction", 1250.5), bankPay("infinite", Infinity), bankPay("unsafe", Number.MAX_SAFE_INTEGER + 1), bankPay("negative", -1)]) {
+    const q = await ask(g.service);
+    a.payments = [payment];
+    const c = await g.service.get(LEGACY_TENANT_ID, q.id);
+    assert.deepEqual([c.status, c.reconciliation, c.paidAmountCents], ["PENDING", "UNVERIFIED", null]);
+    assert.equal(counted(g, q.id).n, 0);
+  }
+  assert.equal(paidEvents(g).length, 0);
+});
+
+test("SEC-06: a disputed payment stays UNVERIFIED across later polls and a service restart", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("disputed", 700)];
+  await g.service.get(LEGACY_TENANT_ID, q.id);
+  a.payments = [bankPay("disputed", 1300)];
+  assert.equal((await g.service.get(LEGACY_TENANT_ID, q.id)).reconciliation, "UNVERIFIED");
+  const again = new QrCollectionService({ repo: new SqliteCollectionRepository(g.db), providers: [a], mode: "live", clock: g.clock, log: silentLogger, events: g.monitor });
+  a.payments = [bankPay("disputed", 700), bankPay("second", 550)];
+  const c = await again.get(LEGACY_TENANT_ID, q.id);
+  assert.deepEqual([c.status, c.reconciliation, c.paidAmountCents], ["PENDING", "UNVERIFIED", 1250]);
+  assert.equal(paidEvents(g).length, 0);
+});
+
+test("SEC-06: concurrent worker and webhook responses cannot regress PAID or announce it twice", async (t) => {
+  for (const outcome of ["pending", "outage"] as const) await t.test(outcome, async () => {
+    const a = fake("baneco");
+    const g = gateway([a]);
+    const q = await ask(g.service);
+    const other = new QrCollectionService({ repo: new SqliteCollectionRepository(g.db), providers: [a], mode: "live", clock: g.clock, log: silentLogger, events: g.monitor });
+    const waits: Array<{ resolve: (s: Awaited<ReturnType<QrProvider["status"]>>) => void; reject: (e: Error) => void }> = [];
+    a.status = () => new Promise((resolve, reject) => waits.push({ resolve, reject }));
+    const poll = g.service.get(LEGACY_TENANT_ID, q.id);
+    const notification = other.onNotification("baneco", q.providerRef);
+    assert.equal(waits.length, 2);
+    waits[0]!.resolve({ state: "PAID", message: null, payments: [bankPay("once", 1250)] });
+    await poll;
+    if (outcome === "outage") waits[1]!.reject(new ProviderError("baneco", "network", "synthetic outage"));
+    else waits[1]!.resolve({ state: "PENDING", message: null, payments: [] });
+    const late = await notification;
+    assert.equal(late?.status, "PAID");
+    assert.equal(g.service.find(LEGACY_TENANT_ID, q.id).status, "PAID");
+    assert.equal(paidEvents(g).length, 1);
+    assert.deepEqual(counted(g, q.id), { total: 1250, n: 1 });
+  });
+});
+
+test("SEC-06: payment records and the collection summary roll back together on a storage failure", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("atomic", 1250)];
+  g.db.exec(`CREATE TRIGGER sec06_fail BEFORE UPDATE ON qr_collections WHEN NEW.reconciliation = 'COVERED'
+    BEGIN SELECT RAISE(ABORT, 'synthetic persist failure'); END;`);
+  await assert.rejects(g.service.get(LEGACY_TENANT_ID, q.id), /synthetic persist failure/);
+  assert.deepEqual(counted(g, q.id), { total: 0, n: 0 });
+  assert.equal(g.service.find(LEGACY_TENANT_ID, q.id).status, "PENDING");
+  assert.equal(paidEvents(g).length, 0);
+  g.db.exec("DROP TRIGGER sec06_fail");
+  assert.equal((await g.service.get(LEGACY_TENANT_ID, q.id)).status, "PAID");
+  assert.deepEqual(counted(g, q.id), { total: 1250, n: 1 });
+});
+
+test("SEC-06: a cancellation response cannot overwrite a payment committed while it was in flight", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  let finishCancel!: () => void;
+  a.cancel = () => new Promise<void>((resolve) => { finishCancel = resolve; });
+  const cancelling = g.service.cancel(LEGACY_TENANT_ID, q.id);
+  a.state = "PAID";
+  await g.service.get(LEGACY_TENANT_ID, q.id);
+  finishCancel();
+  assert.equal((await cancelling).status, "PAID");
+  assert.equal(g.service.find(LEGACY_TENANT_ID, q.id).status, "PAID");
+  assert.equal(eventsOf(g.monitor.list({}), "qr.collection_closed").length, 0);
+});
+
+test("SEC-06: tenant reads and provider notifications cannot reconcile another collection", async () => {
+  const a = fake("baneco");
+  const b = fake("atc-simple");
+  const g = gateway([a, b]);
+  const q = await ask(g.service, { reference: "same-order", tenantId: "tenant-a" });
+  const r = await ask(g.service, { reference: "same-order", tenantId: "tenant-b", provider: "atc-simple" });
+  await assert.rejects(g.service.get("tenant-b", q.id), (e: unknown) => e instanceof CollectionError && e.code === "NOT_FOUND");
+  assert.equal(a.calls.status, 0);
+  a.state = "PAID";
+  a.payments = [bankPay("bank-ref", 1250)];
+  assert.equal(await g.service.onNotification("atc-simple", q.providerRef), null);
+  await g.service.onNotification("baneco", q.providerRef);
+  assert.equal(g.service.find("tenant-a", q.id).status, "PAID");
+  assert.equal(g.service.find("tenant-b", r.id).status, "PENDING");
+  assert.deepEqual(counted(g, r.id), { total: 0, n: 0 });
+});
+
+test("SEC-06: late notifications do not reopen an expired collection or deliver it", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service, { expiresInSeconds: 60, singleUse: false });
+  a.payments = [bankPay("early", 500)];
+  await g.service.get(LEGACY_TENANT_ID, q.id);
+  g.clock.advance(121_000);
+  assert.equal((await g.service.get(LEGACY_TENANT_ID, q.id)).status, "EXPIRED");
+  a.state = "PAID";
+  a.payments = [bankPay("early", 500), bankPay("late", 750)];
+  assert.equal((await g.service.onNotification("baneco", q.providerRef))?.status, "EXPIRED");
+  assert.deepEqual(counted(g, q.id), { total: 500, n: 1 });
+  assert.equal(paidEvents(g).length, 0);
+});
+
+test("SEC-06: counted money and disputes survive closing and reopening the SQLite file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tilcai-sec06-db-"));
+  const file = join(dir, "qr.db");
+  let db = openDatabase(file);
+  const a = fake("baneco");
+  const h = qrHarness();
+  const service = () => new QrCollectionService({ repo: new SqliteCollectionRepository(db), providers: [a], mode: "live", clock: h.clock, log: silentLogger, events: h.monitor });
+  try {
+    const first = service();
+    const q = await ask(first);
+    const disputed = await ask(first);
+    a.state = "PAID";
+    a.payments = [bankPay("first", 500)];
+    await first.get(LEGACY_TENANT_ID, q.id);
+    await first.get(LEGACY_TENANT_ID, disputed.id);
+    a.payments = [bankPay("first", 600)];
+    await first.get(LEGACY_TENANT_ID, disputed.id);
+    db.close();
+    db = openDatabase(file);
+    const restarted = service();
+    a.payments = [bankPay("first", 500), bankPay("second", 750)];
+    const full = await restarted.get(LEGACY_TENANT_ID, q.id);
+    assert.deepEqual([full.status, full.reconciliation, full.paidAmountCents], ["PAID", "COVERED", 1250]);
+    const held = await restarted.get(LEGACY_TENANT_ID, disputed.id);
+    assert.deepEqual([held.status, held.reconciliation, held.paidAmountCents], ["PENDING", "UNVERIFIED", 1250]);
+  } finally {
+    db.close();
+    h.db.close();
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(`${file}${suffix}`, { force: true });
+    rmdirSync(dir);
+  }
+});
+
+test("SEC-06: migration failure leaves the previous schema usable and can be retried", () => {
+  const db = new DatabaseSync(":memory:");
+  migrate(db, 11);
+  db.exec("CREATE TABLE qr_collection_legacy_payments (synthetic_collision TEXT)");
+  assert.throws(() => migrate(db), /already exists/);
+  assert.equal(db.prepare("SELECT 1 FROM schema_migrations WHERE id = 12").get(), undefined);
+  const columns = db.prepare("PRAGMA table_info(qr_collections)").all().map((c) => c.name);
+  assert.ok(!columns.includes("bank_status"), "ALTER TABLE rolled back with the failed migration");
+  db.exec("DROP TABLE qr_collection_legacy_payments");
+  migrate(db);
+  assert.ok(db.prepare("SELECT 1 FROM schema_migrations WHERE id = 12").get());
+  db.close();
+});
+
+test("SEC-06: an accumulated total outside safe integer cents rolls back instead of rounding", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("held", 1)];
+  await g.service.get(LEGACY_TENANT_ID, q.id);
+  a.payments = [bankPay("held", 2)];
+  await g.service.get(LEGACY_TENANT_ID, q.id);
+  a.payments = [bankPay("too-large-total", Number.MAX_SAFE_INTEGER)];
+  await assert.rejects(g.service.get(LEGACY_TENANT_ID, q.id), /safe integer cents/);
+  assert.deepEqual(counted(g, q.id), { total: 1, n: 1 });
+  assert.equal(g.service.find(LEGACY_TENANT_ID, q.id).reconciliation, "UNVERIFIED");
+  assert.equal(paidEvents(g).length, 0);
+});
+
+test("SEC-06: a fully covered payment without a bank time keeps paid_at null", async () => {
+  const a = fake("baneco");
+  const g = gateway([a]);
+  const q = await ask(g.service);
+  a.state = "PAID";
+  a.payments = [bankPay("no-time", 1250, { paidAt: null })];
+  const c = await g.service.get(LEGACY_TENANT_ID, q.id);
+  assertSafe(c);
+  assert.equal(c.status, "PAID");
+  assert.equal(c.paidAt, null);
+  assert.equal(collectionJson(c, { withImage: false }).payment?.paid_at, null);
+});
+
+test("SEC-06: an invalid new amount for an already counted reference also persists as a dispute", async () => {
+  for (const invalid of [null, 0, -1, 700.5, Infinity]) {
+    const a = fake("baneco");
+    const g = gateway([a]);
+    const q = await ask(g.service);
+    a.state = "PAID";
+    a.payments = [bankPay("known", 700)];
+    await g.service.get(LEGACY_TENANT_ID, q.id);
+    a.payments = [bankPay("known", invalid), bankPay("new", 550)];
+    const c = await g.service.get(LEGACY_TENANT_ID, q.id);
+    assert.deepEqual([c.status, c.reconciliation, c.paidAmountCents], ["PENDING", "UNVERIFIED", 1250]);
+    a.payments = [];
+    assert.equal((await g.service.get(LEGACY_TENANT_ID, q.id)).reconciliation, "UNVERIFIED");
+    assert.equal(paidEvents(g).length, 0);
+  }
 });

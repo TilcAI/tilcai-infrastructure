@@ -154,7 +154,8 @@ export class AtcProvider implements QrProvider {
     const estado = str(data.estado)?.toUpperCase() ?? "";
     const state = STATES[estado];
     if (!state) throw new ProviderError(this.id, "invalid-response", `verify answered an unknown estado «${estado}»`);
-    return { state, message: str(data.mensaje), payment: state === "PAID" ? payment(data) : null };
+    // `importe` of a pending QR is the amount asked for, not a payment: only a PAGADO answer carries one.
+    return { state, message: str(data.mensaje), payments: state === "PAID" ? [payment(data)] : [] };
   }
 
   /**

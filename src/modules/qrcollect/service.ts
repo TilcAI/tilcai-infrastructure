@@ -3,7 +3,7 @@ import { iso, type Clock } from "../../shared/clock.ts";
 import type { Logger } from "../../shared/log.ts";
 import type { EventSink } from "../monitor/domain.ts";
 import { amountToCents, centsToAmount } from "../qrsimple/domain.ts";
-import { CollectionError, ProviderError, type Attempt, type Collection, type ProviderId, type QrProvider } from "./domain.ts";
+import { CollectionError, ProviderError, type Attempt, type Collection, type ProviderId, type ProviderStatus, type QrProvider } from "./domain.ts";
 import type { CollectionRepository } from "./repository.ts";
 
 export interface GatewayOptions {
@@ -154,6 +154,9 @@ export class QrCollectionService {
           singleUse: input.singleUse ?? true,
           modifyAmount: input.modifyAmount ?? false,
           status: "PENDING",
+          bankStatus: "PENDING",
+          reconciliation: "NONE",
+          reconciliationNote: null,
           statusMessage: null,
           expiresAt: iso(qr.expiresAt ?? expiresAt),
           imageBase64: qr.imageBase64,
@@ -230,54 +233,52 @@ export class QrCollectionService {
   }
 
   async refresh(c: Collection): Promise<Collection> {
+    c = this.d.repo.get(c.id)!;
     if (c.status !== "PENDING") return c;
     const p = this.provider(c.provider);
     if (!p) return c;
-    const now = this.d.clock.now();
+    let s: ProviderStatus;
     try {
-      const s = await p.status(c.providerRef);
-      this.succeeded(p.id);
-      const next: Collection = { ...c, checkedAt: iso(now), updatedAt: iso(now) };
-      if (s.state !== c.status) {
-        next.status = s.state;
-        next.statusMessage = s.message;
-        if (s.state === "PAID" && s.payment) {
-          next.paidAmountCents = s.payment.amountCents ?? c.amountCents;
-          next.paidAt = s.payment.paidAt ?? iso(now);
-          next.payerName = s.payment.payerName;
-          next.payerBank = s.payment.payerBank;
-          next.payerAccount = s.payment.payerAccount;
-          next.bankReference = s.payment.bankReference;
-        } else if (s.state === "PAID") {
-          next.paidAmountCents = c.amountCents;
-          next.paidAt = iso(now);
-        }
-      } else if (Date.parse(c.expiresAt) + 60_000 < now.getTime()) {
-        // The bank still says pending a minute after the QR's end: it can no longer be paid.
-        next.status = "EXPIRED";
-      }
-      this.d.repo.save(next);
-      if (next.status !== c.status) this.announce(next);
-      return next;
+      s = await p.status(c.providerRef);
     } catch (e) {
       this.failed(p.id, errText(e));
       this.d.log.warn("qr provider status failed", { provider: p.id, id: c.id, error: errText(e) });
-      this.d.repo.save({ ...c, checkedAt: iso(now) });
-      return { ...c, checkedAt: iso(now) };
+      return this.d.repo.markChecked(c.id, iso(this.d.clock.now()));
     }
+    this.succeeded(p.id);
+    // Storage and event failures must propagate; they are not provider outages and cannot overwrite newer state.
+    const { previous, collection: next } = this.d.repo.settle(c.id, s, iso(this.d.clock.now()));
+    if (next.status !== previous.status) this.announce(next);
+    else if (next.reconciliation !== previous.reconciliation) {
+      this.d.log.warn("qr collection not reconciled", { id: c.id, provider: p.id, reconciliation: next.reconciliation, note: next.reconciliationNote });
+    }
+    return next;
   }
 
   private announce(c: Collection): void {
     const paid = c.status === "PAID";
+    const received = c.paidAmountCents ?? 0;
+    const odd = c.reconciliation === "PARTIAL" || c.reconciliation === "UNVERIFIED" || (paid && received > c.amountCents);
     this.d.events.emit({
       type: paid ? "qr.collection_paid" : "qr.collection_closed",
       source: "qr-simple",
-      severity: c.status === "ERROR" ? "error" : "info",
+      severity: c.status === "ERROR" ? "error" : odd ? "warning" : "info",
       subject: `qrc:${c.id}`,
       summary: paid
-        ? `QR de cobro ${c.id} pagado: Bs ${centsToAmount(c.paidAmountCents ?? c.amountCents)} vía ${c.provider}`
-        : `QR de cobro ${c.id} (${c.provider}) pasó a ${c.status}`,
-      data: { id: c.id, provider: c.provider, providerRef: c.providerRef, status: c.status, amount: centsToAmount(c.amountCents), paidAmount: c.paidAmountCents === null ? null : centsToAmount(c.paidAmountCents), reference: c.reference },
+        ? `QR de cobro ${c.id} pagado: Bs ${centsToAmount(received)} de Bs ${centsToAmount(c.amountCents)} vía ${c.provider}`
+        : `QR de cobro ${c.id} (${c.provider}) pasó a ${c.status}${c.reconciliation === "PARTIAL" || c.reconciliation === "UNVERIFIED" ? ` con conciliación ${c.reconciliation}` : ""}`,
+      data: {
+        id: c.id,
+        provider: c.provider,
+        providerRef: c.providerRef,
+        status: c.status,
+        bankStatus: c.bankStatus,
+        reconciliation: c.reconciliation,
+        reconciliationNote: c.reconciliationNote,
+        amount: centsToAmount(c.amountCents),
+        paidAmount: c.paidAmountCents === null ? null : centsToAmount(c.paidAmountCents),
+        reference: c.reference,
+      },
     });
   }
 
@@ -291,10 +292,8 @@ export class QrCollectionService {
     } catch (e) {
       throw new CollectionError("PROVIDER_ERROR", errText(e));
     }
-    const now = iso(this.d.clock.now());
-    const next: Collection = { ...c, status: "CANCELLED", updatedAt: now, checkedAt: now };
-    this.d.repo.save(next);
-    this.announce(next);
+    const { previous, collection: next } = this.d.repo.cancel(c.id, iso(this.d.clock.now()));
+    if (next.status !== previous.status) this.announce(next);
     return next;
   }
 
