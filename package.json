@@ -28,7 +28,8 @@
     "test:solana": "npm --prefix tools/solana test",
     "typecheck:solana": "npm --prefix tools/solana run typecheck",
     "typecheck": "tsc -p .",
-    "lint": "eslint src test"
+    "lint": "eslint src test",
+    "verify:clean": "node scripts/verify-clean-install.mjs"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",
