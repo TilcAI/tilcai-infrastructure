@@ -16,7 +16,9 @@ FROM ${LITESTREAM_IMAGE} AS litestream
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /srv/tilcai-infrastructure
 COPY tilcai-infrastructure/package.json tilcai-infrastructure/package-lock.json ./
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true npm ci
+# Runtime dependencies only (tsx runs the TypeScript sources), without install scripts: none of them needs one
+# here (esbuild ships its binary per platform; bigint-buffer, bufferutil and utf-8-validate fall back to JS).
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runtime
