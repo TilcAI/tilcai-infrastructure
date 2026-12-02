@@ -162,14 +162,16 @@ test("relayer webhook: without a signing key nothing is trusted, unless the deve
 });
 
 test("relayer webhook: the transaction is tied to the payout TilcAI sent with it", async () => {
-  const t = api();
+  // Signed, as in operation: without a signing key the webhook refuses everything (SEC-04).
+  const t = api({ RELAYER_WEBHOOK_SIGNING_KEY: "whsec-prueba" });
   t.ctx.db
     .prepare(
       `INSERT INTO vault_disbursements (id, state, network, vault, to_address, amount_atomic, idempotency_key, request_hash, submission_id, from_block, next_check_at, created_at, updated_at)
        VALUES ('vault_disbursement_x1', 'SUBMITTED', 'eip155:43113', '0x841d', '0xb1', '1000000', 'k-1', 'h', 'tx-1', '1', 't', 't', 't')`,
     )
     .run();
-  await t.app.inject({ method: "POST", url: "/v1/webhooks/relayer", headers: { "content-type": "application/json" }, payload: notification });
+  const res = await t.app.inject({ method: "POST", url: "/v1/webhooks/relayer", headers: { "content-type": "application/json", "x-signature": sign("whsec-prueba", notification) }, payload: notification });
+  assert.equal(res.statusCode, 200);
   assert.deepEqual((await t.events("?type=relayer.transaction_update"))[0]!.data.related, { kind: "vault_disbursement", id: "vault_disbursement_x1" });
   await t.close();
 });
