@@ -20,6 +20,14 @@ test("supply chain: npm and package-lock.json are the only lockfile", () => {
   assert.equal(JSON.parse(read("package-lock.json")).lockfileVersion, 3);
 });
 
+test("supply chain: direct dependencies are exact versions", () => {
+  const pkg = JSON.parse(read("package.json"));
+  for (const [name, spec] of Object.entries<string>({ ...pkg.dependencies, ...pkg.devDependencies })) {
+    // An npm: alias pins the same way (tilcai-core: npm:@tilcai/core@x.y.z).
+    assert.match(spec, /^(npm:@?[\w./-]+@)?\d+\.\d+\.\d+$/, `${name}: ${spec}`);
+  }
+});
+
 test("supply chain: one exact Node version for .nvmrc, engines, CI and the image", () => {
   assert.match(nvmrc, /^\d+\.\d+\.\d+$/, ".nvmrc holds an exact version");
   const major = nvmrc.split(".")[0];
