@@ -157,8 +157,8 @@ const schema = z.object({
    */
   MONITOR_PENDING_MAX_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   /**
-   * The relayer's WEBHOOK_SIGNING_KEY: authenticates POST /v1/webhooks/relayer. Empty = only
-   * unsigned notifications from loopback are accepted.
+   * The relayer's WEBHOOK_SIGNING_KEY: authenticates POST /v1/webhooks/relayer. Empty = every notification is
+   * refused, unless TILCAI_DEV_LOOPBACK accepts unsigned ones from this host.
    */
   RELAYER_WEBHOOK_SIGNING_KEY: z.string().default(""),
   RELAYER_WEBHOOK_SIGNING_KEY_MAINNET: z.string().default(""),
