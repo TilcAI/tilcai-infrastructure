@@ -432,6 +432,7 @@ Documentación mantenible del proyecto, referencias de API/redes e informes hist
 | [soroban-ttl-investigation-2026-11-01.md](../docs/soroban-ttl-investigation-2026-11-01.md) | Primera investigación parcial de TTL con SDK/testutils y preguntas sobre archivo de payouts. Conserva contexto y remite al experimento Core/RPC posterior para resultados más completos. |
 | [soroban-ttl-results-2026-11-02.md](../docs/soroban-ttl-results-2026-11-02.md) | Resultados locales de archivo/restauración y replay, incluidos límites del horizonte antirreplay y decisión operativa pendiente. No representa una prueba mainnet ni garantía de retención indefinida sin operación. |
 | [sponsored-quota.md](../docs/sponsored-quota.md) | Política implementada de cuota por pago cuyo burn patrocina el relayer, con reservas/liberación y pruebas. Identifica que la decisión de producto D-03 sigue siendo propuesta aunque exista código. |
+| [supply-chain.md](../docs/supply-chain.md) | SEC-16: inventario de runtime, lockfile, imágenes por digest y Actions por commit; estado real de CI/CD (publicación y despliegue apagados desde #58), cómo saber qué corre en el servidor, cómo actualizar un pin y riesgo residual. |
 | [third-party-auth-plan.md](../docs/third-party-auth-plan.md) | Decisión de usar claves por tenant/entorno/scopes y comparación con OAuth/PKCE. Distingue integración backend de la delegación de usuario y las evoluciones aún no implementadas. |
 | [third-party-credentials.md](../docs/third-party-credentials.md) | Contrato implementado de emisión, expiración, rotación/revocación y contexto autenticado. Explica migración de claves y límites de exposición para terceros y operador. |
 | [vault-capacity-fix-2026-11-02.md](../docs/vault-capacity-fix-2026-11-02.md) | Explica coherencia de snapshots, revisión durable y replay concurrente en admisión de desembolsos. Es la motivación de las guardas de capacidad de servicio/repositorio y sus regresiones. |
@@ -478,6 +479,7 @@ Smoke checks orientados a una instancia desplegada y condicionados a su configur
 | --- | --- |
 | [smoke-relayer.mjs](../scripts/smoke-relayer.mjs) | Comprueba readiness/autenticación del relayer, redes y estado de sus tres relayers testnet y anuncio de Monad x402. Solo consulta; la salida describe el relayer conectado, no la matriz completa de producto. |
 | [smoke-server.mjs](../scripts/smoke-server.mjs) | Smoke HTTP dentro del contenedor API: salud, autenticación y Baneco como principal live. `--real-qr` añade emisión, replay, consulta y cancelación de QR de Bs 0.10; por defecto no crea ese cobro. |
+| [verify-clean-install.mjs](../scripts/verify-clean-install.mjs) | SEC-16 (`npm run verify:clean`): instala el HEAD confirmado en un worktree temporal con `npm ci --ignore-scripts`, exige que `tilcai-core` sea el paquete publicado con la versión del lockfile y no un enlace local, y corre lint, typecheck y tests. |
 
 ### `src/`
 
@@ -989,6 +991,7 @@ Pruebas offline, HTTP inyectado y concurrencia local de repositorios.
 | [repository-sqlite.test.ts](../test/unit/repository-sqlite.test.ts) | Ejecuta contrato de repositorios SQLite y pruebas SQL de inmutabilidad, hashes, cuotas y concurrencia. Incluye reapertura y procesos separados sobre el mismo archivo local. |
 | [sponsored-quota.test.ts](../test/unit/sponsored-quota.test.ts) | Prueba que una cuota admita una sola operación concurrente y que replay/reintentos no cobren doble. Distingue rechazo probado, envío incierto y autorización vencida para liberar o retener cupo. |
 | [stellar-network-compat.test.ts](../test/unit/stellar-network-compat.test.ts) | Comprueba mapeo mainnet/pubnet y conservación de IDs/commitments de authority v1. Incluye roundtrip JSON y quotes SQLite históricas sin reescritura. |
+| [supply-chain.test.ts](../test/unit/supply-chain.test.ts) | SEC-16: un solo lockfile; la misma versión exacta de Node en `.nvmrc`, engines, CI e imagen; imágenes por digest; Actions por commit; publicación y despliegue con `if: false`. Solo lee archivos. |
 | [stellar-sca.test.ts](../test/unit/stellar-sca.test.ts) | Prueba factory/owner/despliegue de cuenta y estado/evidencia/submitter del vault Soroban con fakes. Cubre precisión i128, destinatarios y aislamiento entre vaults de distintas redes. |
 | [tenant-cli.test.ts](../test/unit/tenant-cli.test.ts) | Verifica creación, claves, revocación, suspensión y salida JSON de comandos tenant. Incluye invocaciones reales del CLI contra una base temporal sin red. |
 | [tenant-credentials.test.ts](../test/unit/tenant-credentials.test.ts) | Cubre expiración, entorno, rotación atómica, migración y contexto auth de claves de terceros. Comprueba que privilegios y expiración no aumenten al rotar y que una credencial inválida no herede loopback. |
