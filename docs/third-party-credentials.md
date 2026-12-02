@@ -26,8 +26,8 @@ and tenant status each time; last-use updates are throttled to once a minute.
 }
 ```
 
-The hint is a short partial identifier, not a usable secret. Legacy dev loopback has
-credential=null. Authentication errors use 401; scope or operator restriction failures use
+The hint is a short partial identifier, not a usable secret. Legacy dev loopback (only with
+TILCAI_DEV_LOOPBACK=true, SEC-04) has credential=null. Authentication errors use 401; scope or operator restriction failures use
 403. Invalid presented credentials cannot become the development operator. GET doesn't consume
 sponsored-operation quota. There is no key-management privilege for a tenant.
 
