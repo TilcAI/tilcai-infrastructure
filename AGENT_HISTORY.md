@@ -9405,3 +9405,17 @@ Push realizado a `origin/main`. Se conservaron tus cambios y los dos commits ent
 Validación: 324 tests unitarios, 5 Python y 5 TTL, typecheck, lint y comprobaciones de rutas correctos.
 
 Notion sincronizado: [organización](https://app.notion.com/p/4292dc79a42581f6b3c0c6ffd796bcf7), [API](https://app.notion.com/p/4292dc79a4258116949fe76201bb0b13) y [redes](https://app.notion.com/p/4292dc79a425813c9e39cb7ae924495c).
+
+## 2026-12-02T16:29:39Z · OmarQV · Claude Code (claude-opus-5-5)
+
+- **Sesión:** 326c05ab-c025-4213-8616-d60e79d08efb
+- **Rama:** fix/sec-04-explicit-dev-loopback
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> Hazlo, todas las observaciones, correcciones, actualizaciones, ejecutalas y tenlo todo actualizado. Si necesito realizar algo yo manualmente me das los pasos.
+
+### Salida
+
+SEC-04 (#64): la confianza en loopback deja de ser implícita. Nueva opción `TILCAI_DEV_LOOPBACK` (apagada por defecto, rechazada en mainnet) como único interruptor para: el operador legacy sin TILCAI_API_KEYS, el webhook del relayer sin RELAYER_WEBHOOK_SIGNING_KEY y el simulador del mock QR. `system.started` informa el modo y el entrypoint avisa del nuevo comportamiento. Tests: `dev-loopback.test.ts` (127.0.0.1, ::1, IPv4 en IPv6, petición remota por proxy local con X-Forwarded-For/X-Real-IP/Forwarded, prioridad de las claves, credencial inválida), mainnet rechaza la opción, y se actualizaron los tests que daban por hecha la confianza (el del vínculo transacción-desembolso usa ahora la notificación firmada). Comprobado que los tests fallan al quitar la condición en los tres sitios. Lint, typecheck y 329/329. Documentación: .env.example, README, api-endpoints, Postman, tenants, credenciales y organización. Depende de SEC-16 (#77) para mergear.
