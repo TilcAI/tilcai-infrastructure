@@ -175,7 +175,8 @@ test("relayer webhook: the transaction is tied to the payout TilcAI sent with it
 });
 
 test("QR mock over HTTP: Vendis's endpoints with Vendis's tokens, from login to a paid QR", async () => {
-  const t = api(QR);
+  // A developer on this host: the simulator below is pressed from loopback (SEC-04: only in this mode).
+  const t = api({ ...QR, TILCAI_DEV_LOOPBACK: "true" });
   const post = (url: string, payload: unknown, headers: Record<string, string> = {}) => t.app.inject({ method: "POST", url: `/mock/vendis${url}`, remoteAddress: OUTSIDE, headers, payload: payload as object });
 
   const denied = await post("/api/v1/login", { email: QR.QR_MOCK_EMAIL, password: "mala" });
