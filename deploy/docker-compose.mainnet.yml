@@ -100,8 +100,20 @@ services:
   redis-mainnet:
     profiles: [relayer]
     image: redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
-    command: [redis-server, --appendonly, "yes", --save, "60", "1"]
-    volumes: [tilcai-mainnet-redis:/data]
+    entrypoint: [/bin/sh, /usr/local/bin/tilcai-redis-entrypoint.sh]
+    environment:
+      RELAYER_REDIS_PASSWORD: ${MAINNET_RELAYER_REDIS_PASSWORD:-}
+      RELAYER_REDIS_MAXMEMORY: ${MAINNET_RELAYER_REDIS_MAXMEMORY:-}
+    volumes:
+      - tilcai-mainnet-redis:/data
+      - ./server/redis-entrypoint.sh:/usr/local/bin/tilcai-redis-entrypoint.sh:ro
+    tmpfs: [/run/tilcai-redis:mode=0700]
+    networks: [relayer-storage]
+    healthcheck:
+      test: [CMD-SHELL, "redis-cli ping 2>&1 | grep -q '^NOAUTH '"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     security_opt: [no-new-privileges]
     restart: unless-stopped
 
@@ -116,13 +128,16 @@ services:
       MAINNET_EVM_KEYSTORE_JSON_B64: ${MAINNET_EVM_KEYSTORE_JSON_B64:-}
       MAINNET_STELLAR_KEYSTORE_JSON_B64: ${MAINNET_STELLAR_KEYSTORE_JSON_B64:-}
       MAINNET_WEBHOOK_SIGNING_KEY: ${MAINNET_WEBHOOK_SIGNING_KEY:-}
-      REDIS_URL: redis://redis-mainnet:6379
+      REDIS_URL: redis://relayer:${MAINNET_RELAYER_REDIS_PASSWORD:-}@redis-mainnet:6379
       REPOSITORY_STORAGE_TYPE: redis
       STORAGE_ENCRYPTION_KEY: ${MAINNET_RELAYER_STORAGE_ENCRYPTION_KEY:-}
       RESET_STORAGE_ON_START: "false"
       RATE_LIMIT_REQUESTS_PER_SECOND: "10"
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    depends_on: [redis-mainnet]
+    depends_on:
+      redis-mainnet:
+        condition: service_healthy
+    networks: [default, relayer-storage]
     ports: ["127.0.0.1:${MAINNET_RELAYER_PORT:-18080}:8080"]
     security_opt: [no-new-privileges]
     restart: unless-stopped
@@ -130,3 +145,7 @@ services:
 volumes:
   tilcai-mainnet-redis:
   tilcai-mainnet-data:
+
+networks:
+  relayer-storage:
+    internal: true
