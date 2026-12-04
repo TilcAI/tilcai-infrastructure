@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
-import { fallbackConfig, httpsUrl } from "../modules/fx/providers.ts";
+import { fallbackConfig, httpsUrl, integrityConfig } from "../modules/fx/providers.ts";
 
 /** Process configuration. Validated once at startup; secrets are never logged. */
 const csv = z
@@ -45,6 +45,11 @@ const schema = z.object({
   FX_FALLBACKS: z.string().default("[]").transform((s, ctx) => {
     try { return fallbackConfig.parse(JSON.parse(s)); }
     catch { ctx.addIssue({ code: "custom", message: "invalid FX fallback configuration" }); return z.NEVER; }
+  }),
+  FX_INTEGRITY_POLICY: z.string().default("").transform((s, ctx) => {
+    if (!s) return undefined;
+    try { return integrityConfig.parse(JSON.parse(s)); }
+    catch { ctx.addIssue({ code: "custom", message: "invalid FX integrity policy" }); return z.NEVER; }
   }),
   FX_TIMEOUT_MS: z.coerce.number().int().min(100).max(10000).default(3000),
   FX_CACHE_SECONDS: z.coerce.number().int().min(15).max(300).default(30),
@@ -266,6 +271,9 @@ const checked = schema.superRefine((env, ctx) => {
   need(!env.MONITOR_WEB_URL || env.MONITOR_WEB_SECRET.length >= 16, "MONITOR_WEB_SECRET", "16+ characters with MONITOR_WEB_URL");
   need(!env.MONITOR_WEB_URL_MAINNET || env.MONITOR_WEB_SECRET_MAINNET.length >= 16, "MONITOR_WEB_SECRET_MAINNET", "16+ characters with MONITOR_WEB_URL_MAINNET");
   need(env.MONITOR_PENDING_MAX_DAYS >= env.MONITOR_RETENTION_DAYS, "MONITOR_PENDING_MAX_DAYS", "must be at least MONITOR_RETENTION_DAYS");
+  if (env.FX_INTEGRITY_POLICY) {
+    need(env.FX_FALLBACKS.length > 0 && env.FX_FALLBACKS.every((p) => p.upstreams?.length), "FX_FALLBACKS", "strict FX requires declared economic upstreams for all fallback providers");
+  }
   need(!env.QR_MOCK_ENABLED || Boolean(env.QR_MOCK_EMAIL), "QR_MOCK_EMAIL", "required with QR_MOCK_ENABLED");
   need(!env.QR_MOCK_ENABLED || env.QR_MOCK_PASSWORD.length >= 8, "QR_MOCK_PASSWORD", "8+ characters with QR_MOCK_ENABLED");
   const fields = qrWebhookFields(env);

@@ -9,6 +9,63 @@ import { loadEnv } from "../../src/config/env.ts";
 const T = Date.parse("2026-11-18T22:00:00Z");
 const snapshot = (over: Partial<FxSnapshot> = {}): FxSnapshot => ({ buyUsdcBob: "12.00000000", sellUsdcBob: "11.50000000", observedAt: new Date(T).toISOString(), source: "test", basis: "USDC/BOB", ...over });
 const options = { cacheMs: 30_000, maxAgeMs: 600_000, cooldownMs: 30_000, quoteTtlMs: 60_000 };
+const integrity = { revision: "synthetic-v1", minRate: "10", maxRate: "14", maxSpreadBps: 500, maxDeviationBps: 100, maxChangeBps: 150 };
+
+test("strict FX keeps exact quote evidence and expiry from the oldest corroborating observation", async () => {
+  const backupTime = new Date(T - options.maxAgeMs + 5_000).toISOString();
+  const backup = snapshot({ source: "corroborator", buyUsdcBob: "12.12", sellUsdcBob: "11.60", observedAt: backupTime });
+  const service = new FxService({ ...options, integrity, now: () => T, providers: [
+    { id: "primary", origins: ["bolivia-p2p", "binance"], fetch: async () => snapshot() },
+    { id: "corroborator", origins: ["independent-market"], fetch: async () => backup },
+  ] });
+  const quote = await service.quote("120", "BOB", "USDC");
+  const recorded = JSON.parse(JSON.stringify(quote));
+  assert.equal(recorded.rateBobPerUsdc, "12.00000000");
+  assert.equal(recorded.outputAmountAtomic, "10000000");
+  assert.equal(recorded.rates.expiresAt, new Date(T + 5_000).toISOString());
+  assert.deepEqual(recorded.rates.integrity, { policyRevision: integrity.revision, observations: [
+    { ...snapshot({ source: "primary" }), origins: ["bolivia-p2p", "binance"] },
+    { ...backup, origins: ["independent-market"] },
+  ] });
+  quote.rates.integrity!.observations.length = 0;
+  assert.equal((await service.rates()).integrity!.observations.length, 2);
+});
+
+test("strict FX refuses shared upstreams and fresh outliers without falling back to the prior cache", async () => {
+  let now = T;
+  let second = snapshot();
+  let primary = snapshot();
+  const reasons: string[] = [];
+  const providers = [
+    { id: "primary", origins: ["bolivia-p2p", "binance"], fetch: async () => primary },
+    { id: "other", origins: ["independent-market"], fetch: async () => second },
+  ];
+  const shared = new FxService({ ...options, integrity, now: () => now, onIntegrityFailure: (r) => reasons.push(r), providers: [
+    providers[0]!, { ...providers[1]!, origins: ["bolivia-p2p", "spot-mirror"] },
+  ] });
+  await assert.rejects(shared.rates(), /SERVICE_UNAVAILABLE/);
+  const service = new FxService({ ...options, integrity, now: () => now, onIntegrityFailure: (r) => reasons.push(r), providers });
+  await service.rates();
+  for (const [reason, candidate] of [
+    ["bounds", snapshot({ buyUsdcBob: "100" })],
+    ["spread", snapshot({ sellUsdcBob: "10" })],
+    ["divergence", snapshot({ buyUsdcBob: "12.12000001", sellUsdcBob: "11.6" })],
+    ["change", snapshot({ buyUsdcBob: "12.20", sellUsdcBob: "11.65" })],
+    ["uncorroborated", snapshot({ observedAt: new Date(T - options.maxAgeMs).toISOString() })],
+  ] as const) {
+    now += 31_000;
+    if (reason === "change") primary = candidate;
+    second = candidate;
+    await assert.rejects(service.rates(), /SERVICE_UNAVAILABLE/);
+    await assert.rejects(service.rates(), /SERVICE_UNAVAILABLE/);
+    assert.equal(reasons.at(-1), reason);
+    primary = snapshot();
+  }
+  assert.deepEqual(reasons, ["uncorroborated", "bounds", "spread", "divergence", "change", "uncorroborated"]);
+  now += 31_000;
+  second = snapshot();
+  assert.equal((await service.rates()).source, "primary");
+});
 
 test("FX fallback, shared inflight request and cooldown avoid retry storms", async () => {
   let failed = 0, passed = 0; let now = T;
@@ -105,4 +162,17 @@ test("FX HTTP routes enforce auth, payments scope, input and environment without
 
 test("FX config rejects HTTP/URL credentials and malformed fallback JSON", () => {
   for (const e of [{ FX_BOLIVIA_P2P_URL: "http://plain.test" }, { FX_BOLIVIA_P2P_URL: "https://user:secret@p.test" }, { FX_FALLBACKS: "not-json" }]) assert.throws(() => loadEnv(e));
+});
+
+test("strict FX policy requires explicit bands, metadata and revision and is off by default", () => {
+  assert.equal(loadEnv({}).FX_INTEGRITY_POLICY, undefined);
+  const policy = { FX_INTEGRITY_POLICY: JSON.stringify(integrity) };
+  assert.throws(() => loadEnv(policy), /FX_FALLBACKS/);
+  const fallback = { id: "backup", url: "https://example.test/feed", upstreams: ["market-two"] };
+  assert.deepEqual(loadEnv({ ...policy, FX_FALLBACKS: JSON.stringify([fallback]) }).FX_INTEGRITY_POLICY, integrity);
+  for (const invalid of [{ ...integrity, minRate: "invalid" }, { ...integrity, maxRate: "1" }, { ...integrity, maxDeviationBps: 0.5 }]) {
+    assert.throws(() => loadEnv({ FX_INTEGRITY_POLICY: JSON.stringify(invalid), FX_FALLBACKS: JSON.stringify([fallback]) }), /FX_INTEGRITY_POLICY/);
+  }
+  const http = new NormalizedHttpFxProvider("backup", { ...fallback, url: "https://EXAMPLE.test./foo", apiKey: "", timeoutMs: 100 });
+  assert.deepEqual(http.origins, ["market-two", "host:example.test"]);
 });

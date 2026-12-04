@@ -63,6 +63,7 @@ services:
       FX_BOLIVIA_P2P_URL: ${FX_BOLIVIA_P2P_URL:-https://155.181.158.36/bolivia-p2p-rates}
       FX_BOLIVIA_P2P_API_KEY: ${FX_BOLIVIA_P2P_API_KEY:-}
       FX_FALLBACKS: ${FX_FALLBACKS:-[]}
+      FX_INTEGRITY_POLICY: ${FX_INTEGRITY_POLICY:-}
       FX_USDC_USDT_URLS: ${FX_USDC_USDT_URLS:-https://data-api.binance.vision/api/v3/ticker/price?symbol=USDCUSDT,https://api.binance.com/api/v3/ticker/price?symbol=USDCUSDT}
       FX_TIMEOUT_MS: ${FX_TIMEOUT_MS:-3000}
       FX_CACHE_SECONDS: ${FX_CACHE_SECONDS:-30}

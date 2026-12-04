@@ -317,7 +317,7 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
       : null;
   if (qrWebhook.atc && !webhookUrl) log.warn("QR_PUBLIC_URL / ATC_WEBHOOK_URL not set: ATC payments are only seen by polling verify");
   return {
-    fx: createFxService(env),
+    fx: createFxService(env, (reason) => log.warn("FX rate rejected by integrity policy", { reason })),
     env, runtime, nets, db, log, relayer, crosschain, vault, vaults, role, monitor, resources, forwarder, correlate: sqliteCorrelate(db), qrMock, qrCollect, qrWebhook, tenants,
     accounts,
     accountService,
