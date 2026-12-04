@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { ProviderError, type CollectionState, type ProviderId, type ProviderPayment, type ProviderQr, type ProviderQrRequest, type ProviderStatus, type QrProvider } from "../domain.ts";
 import { callJson, isRecord, str, toCents } from "../http.ts";
 
@@ -22,11 +21,6 @@ type Kind = "simple" | "mld";
 const SESSIONS = new WeakMap<AtcConfig, { token: { value: string; expiresAt: number } | null; inflight: Promise<string> | null }>();
 
 const STATES: Record<string, CollectionState> = { PENDIENTE: "PENDING", PAGADO: "PAID", CANCELADO: "CANCELLED", EXPIRADO: "EXPIRED", ERROR: "ERROR" };
-
-/** The webhook secret when none is configured: stable, derived from the client secret. */
-export function deriveWebhookSecret(clientSecret: string): string {
-  return createHmac("sha256", clientSecret).update("tilcai-qr-webhook").digest("hex").slice(0, 48);
-}
 
 /**
  * Red Enlace ATC, "Cobro por QR" v2 (OAuth 2.0 client credentials).

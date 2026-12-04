@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { CollectionError, ProviderError, type ProviderId, type QrProvider } from "../../src/modules/qrcollect/domain.ts";
-import { AtcProvider, deriveWebhookSecret } from "../../src/modules/qrcollect/providers/atc.ts";
+import { AtcProvider } from "../../src/modules/qrcollect/providers/atc.ts";
 import { BANECO_LIMITS, BanecoProvider } from "../../src/modules/qrcollect/providers/baneco.ts";
 import { MockProvider } from "../../src/modules/qrcollect/providers/mock.ts";
 import { registerQrCollectRoutes } from "../../src/modules/qrcollect/routes.ts";
@@ -201,7 +201,6 @@ test("atc: verify states, payment data, and error bodies", async () => {
   await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "http" && e.httpStatus === 500 && /QR_GENERATION_ERROR|Error al generar/.test(e.message));
   assert.equal((p as QrProvider).cancel, undefined, "ATC documents no cancel");
   assert.equal(AtcProvider.webhookReference({ numeroReferencia: 11198511 }), "11198511");
-  assert.match(deriveWebhookSecret("x"), /^[0-9a-f]{48}$/);
 });
 
 // ── Gateway: fallback ───────────────────────────────────────────────────────
@@ -407,7 +406,7 @@ test("webhooks: wrong secret → 401; right secret refreshes the matching QR fro
   registerQrCollectRoutes(app, {
     service: g.service,
     tenantOf: () => LEGACY_TENANT_ID,
-    webhook: { header: "x-tilcai-webhook", secret: "s3cret" },
+    webhook: { atc: "s3cret", baneco: "another-key" },
     mock: null,
     dev: true,
     send: (reply, status, body) => reply.code(status).send(body),
@@ -423,6 +422,9 @@ test("webhooks: wrong secret → 401; right secret refreshes the matching QR fro
 
   const baneco = await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=wrong", payload: { payment: { qrId: "x" } } });
   assert.equal(baneco.statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=s3cret" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/v1/qr/webhooks/atc", headers: { "x-tilcai-webhook": "another-key" } })).statusCode, 401);
+  assert.deepEqual((await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=another-key" })).json(), { responseCode: 0, message: "" });
 
   // The public contract: create answers 201 with the image and the attempts; the providers listing shows the order.
   const created = await app.inject({ method: "POST", url: "/v1/qr", payload: { amount: "5.00", description: "HTTP" } });
@@ -441,7 +443,7 @@ test("forcing a provider (dev path and POST /v1/qr field): no fallback outside m
   const mount = (dev: boolean, providers: QrProvider[]) => {
     const g = gateway(providers);
     const app = Fastify();
-    registerQrCollectRoutes(app, { service: g.service, tenantOf: () => LEGACY_TENANT_ID, webhook: { header: "x-tilcai-webhook", secret: "s" }, mock: null, dev, send: (reply, status, body) => reply.code(status).send(body) });
+    registerQrCollectRoutes(app, { service: g.service, tenantOf: () => LEGACY_TENANT_ID, webhook: { atc: "", baneco: "" }, mock: null, dev, send: (reply, status, body) => reply.code(status).send(body) });
     return { app, g };
   };
   const down = fake("baneco", { failIssue: "always" });
@@ -485,4 +487,25 @@ test("forcing a provider (dev path and POST /v1/qr field): no fallback outside m
   assert.equal(normal.statusCode, 201, "without the field the fallback chain still works");
   assert.equal(normal.json().provider, "atc-simple");
   await prod.app.close();
+});
+
+test("bank webhook rotation and environment cutover accept only the active credential", async () => {
+  const { service } = gateway([fake("atc-simple"), fake("baneco")]);
+  const before = { atc: "a".repeat(43), baneco: "b".repeat(43) };
+  const rotated = { atc: "c".repeat(43), baneco: before.baneco };
+  const otherEnvironment = { atc: "d".repeat(43), baneco: "e".repeat(43) };
+  for (const active of [before, rotated, otherEnvironment, { atc: "", baneco: "" }]) {
+    const app = Fastify();
+    registerQrCollectRoutes(app, { service, tenantOf: () => LEGACY_TENANT_ID, webhook: active, mock: null, dev: false, send: (reply, status, body) => reply.code(status).send(body) });
+    try {
+      for (const offered of [before, rotated, otherEnvironment, { atc: "", baneco: "" }]) {
+        const atc = await app.inject({ method: "POST", url: "/v1/qr/webhooks/atc", headers: { "x-tilcai-webhook": offered.atc } });
+        const baneco = await app.inject({ method: "POST", url: `/v1/qr/webhooks/baneco?key=${offered.baneco}` });
+        assert.equal(atc.statusCode, active.atc && active.atc === offered.atc ? 200 : 401);
+        assert.equal(baneco.statusCode, active.baneco && active.baneco === offered.baneco ? 200 : 401);
+      }
+    } finally {
+      await app.close();
+    }
+  }
 });

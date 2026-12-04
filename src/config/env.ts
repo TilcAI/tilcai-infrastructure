@@ -16,6 +16,7 @@ const optionalUrl = z.string().url().or(z.literal("")).default("");
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/).or(z.literal("")).default("");
 const stellarContract = z.string().regex(/^C[A-Z2-7]{55}$/).or(z.literal("")).default("");
 const stellarAccount = z.string().regex(/^G[A-Z2-7]{55}$/).or(z.literal("")).default("");
+const webhookSecret = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/).or(z.literal("")).default("");
 
 const schema = z.object({
   SOLANA_DEVNET_RPC_URL: z.url().optional(),
@@ -210,6 +211,8 @@ const schema = z.object({
   /** Account the QR payments are credited to (at most 10 characters). */
   BANECO_PAYMENT_ACCOUNT: z.string().default(""),
   BANECO_BRANCH_CODE: z.string().max(5).default(""),
+  BANECO_WEBHOOK_SECRET: webhookSecret,
+  BANECO_WEBHOOK_SECRET_MAINNET: webhookSecret,
 
   /** Red Enlace ATC. Sandbox: https://atcgwapitest.redenlace.com.bo/sandbox/ · production: https://api.redenlace.com.bo/ */
   ATC_BASE_URL: z.string().url().default("https://atcgwapitest.redenlace.com.bo/sandbox/"),
@@ -219,8 +222,9 @@ const schema = z.object({
   ATC_ESTABLISHMENT_NAME: z.string().default("TilcAI"),
   /** Full URL ATC posts the confirmation to. Empty = QR_PUBLIC_URL/v1/qr/webhooks/atc. */
   ATC_WEBHOOK_URL: optionalUrl,
-  /** Header value ATC echoes back. Empty = derived from ATC_CLIENT_SECRET. */
-  ATC_WEBHOOK_SECRET: z.string().default(""),
+  /** Header value ATC echoes back, independently generated for each environment. */
+  ATC_WEBHOOK_SECRET: webhookSecret,
+  ATC_WEBHOOK_SECRET_MAINNET: webhookSecret,
 
   WORKER_POLL_MS: z.coerce.number().int().min(500).default(4000),
   QUOTE_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(900),
@@ -231,6 +235,30 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+export const QR_WEBHOOK_HEADER = "x-tilcai-webhook";
+
+function qrWebhookFields(env: Env) {
+  return env.TILCAI_ENV === "mainnet"
+    ? { atc: "ATC_WEBHOOK_SECRET_MAINNET", baneco: "BANECO_WEBHOOK_SECRET_MAINNET" } as const
+    : { atc: "ATC_WEBHOOK_SECRET", baneco: "BANECO_WEBHOOK_SECRET" } as const;
+}
+
+function enabledQrBanks(env: Env) {
+  const live = !env.QR_MOCK_ENABLED;
+  return {
+    atc: live && env.QR_PROVIDERS.some((id) => id === "atc-simple" || id === "atc-mld")
+      && Boolean(env.ATC_CLIENT_ID && env.ATC_CLIENT_SECRET),
+    baneco: live && env.QR_PROVIDERS.includes("baneco")
+      && Boolean(env.BANECO_USER && env.BANECO_PASSWORD && env.BANECO_ENCRIPTION_KEY && env.BANECO_PAYMENT_ACCOUNT),
+  };
+}
+
+export function activeQrWebhooks(env: Env) {
+  const fields = qrWebhookFields(env);
+  const enabled = enabledQrBanks(env);
+  return { atc: enabled.atc ? env[fields.atc] : "", baneco: enabled.baneco ? env[fields.baneco] : "" };
+}
+
 const checked = schema.superRefine((env, ctx) => {
   const need = (ok: boolean, path: keyof Env, message: string) => {
     if (!ok) ctx.addIssue({ code: "custom", path: [path], message });
@@ -240,6 +268,18 @@ const checked = schema.superRefine((env, ctx) => {
   need(env.MONITOR_PENDING_MAX_DAYS >= env.MONITOR_RETENTION_DAYS, "MONITOR_PENDING_MAX_DAYS", "must be at least MONITOR_RETENTION_DAYS");
   need(!env.QR_MOCK_ENABLED || Boolean(env.QR_MOCK_EMAIL), "QR_MOCK_EMAIL", "required with QR_MOCK_ENABLED");
   need(!env.QR_MOCK_ENABLED || env.QR_MOCK_PASSWORD.length >= 8, "QR_MOCK_PASSWORD", "8+ characters with QR_MOCK_ENABLED");
+  const fields = qrWebhookFields(env);
+  const secrets = new Set<string>();
+  for (const field of ["ATC_WEBHOOK_SECRET", "BANECO_WEBHOOK_SECRET", "ATC_WEBHOOK_SECRET_MAINNET", "BANECO_WEBHOOK_SECRET_MAINNET"] as const) {
+    const value = env[field];
+    if (!value) continue;
+    need(!secrets.has(value) && value !== env.ATC_CLIENT_SECRET, field, "must be an independent webhook secret");
+    secrets.add(value);
+  }
+  const enabled = enabledQrBanks(env);
+  for (const bank of ["atc", "baneco"] as const) {
+    need(!enabled[bank] || Boolean(env[fields[bank]]), fields[bank], "required for the configured live bank in this environment");
+  }
   if (env.TILCAI_ENV === "mainnet") {
     // What a mainnet process cannot run without: its own state, a relayer for each chain, the
     // gasless router and production endpoints.

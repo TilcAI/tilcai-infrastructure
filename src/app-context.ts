@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { hostname } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
-import { activeConfig, loadEnv, type Env } from "./config/env.ts";
+import { activeConfig, activeQrWebhooks, loadEnv, QR_WEBHOOK_HEADER, type Env } from "./config/env.ts";
 import { networks, type EvmNetwork, type NetworkId, type NetworkRegistry } from "./config/networks.ts";
 import type { Hex } from "./shared/hex.ts";
 import { openDatabase } from "./db/sqlite.ts";
@@ -24,7 +24,7 @@ import { MonitorService } from "./modules/monitor/service.ts";
 import { SqliteCollectionRepository } from "./modules/qrcollect/repository.ts";
 import { QrCollectionService } from "./modules/qrcollect/service.ts";
 import type { QrProvider } from "./modules/qrcollect/domain.ts";
-import { AtcProvider, deriveWebhookSecret } from "./modules/qrcollect/providers/atc.ts";
+import { AtcProvider } from "./modules/qrcollect/providers/atc.ts";
 import { BanecoProvider } from "./modules/qrcollect/providers/baneco.ts";
 import { MockProvider } from "./modules/qrcollect/providers/mock.ts";
 import { SqliteQrMockRepository } from "./modules/qrsimple/repository.ts";
@@ -75,7 +75,7 @@ export interface AppContext {
   /** QR collection gateway: the mock when QR_MOCK_ENABLED, else the real providers with fallback. Null with none. */
   qrCollect: QrCollectionService | null;
   /** The secret ATC echoes in its webhook header (and the header's name). */
-  qrWebhook: { header: string; secret: string };
+  qrWebhook: ReturnType<typeof activeQrWebhooks>;
   /** Fase SCA M1. Authentication and the HTTP API consume these (M1, Omar); the CLI uses `TenantAdmin`. */
   tenants: TenantRegistry & TenantAdmin;
   accounts: SmartAccountRepository;
@@ -273,7 +273,7 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
 
   const timeoutMs = env.QR_PROVIDER_TIMEOUT_MS;
   const webhookUrl = env.ATC_WEBHOOK_URL || (env.QR_PUBLIC_URL ? `${env.QR_PUBLIC_URL.replace(/\/+$/, "")}/v1/qr/webhooks/atc` : "");
-  const qrWebhook = { header: "x-tilcai-webhook", secret: env.ATC_WEBHOOK_SECRET || deriveWebhookSecret(env.ATC_CLIENT_SECRET || "tilcai") };
+  const qrWebhook = activeQrWebhooks(env);
   const atc = {
     baseUrl: env.ATC_BASE_URL,
     clientId: env.ATC_CLIENT_ID,
@@ -282,8 +282,8 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
     establishmentName: env.ATC_ESTABLISHMENT_NAME,
     // ATC requires a webhook on every QR; without a public URL the confirmation comes only by polling.
     webhookUrl: webhookUrl || "https://tilcai.invalid/v1/qr/webhooks/atc",
-    webhookHeader: qrWebhook.header,
-    webhookSecret: qrWebhook.secret,
+    webhookHeader: QR_WEBHOOK_HEADER,
+    webhookSecret: qrWebhook.atc,
     timeoutMs,
   };
   const realProviders: Record<string, QrProvider> = {
@@ -315,7 +315,7 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
           options: { breakerThreshold: env.QR_PROVIDER_BREAKER_THRESHOLD, breakerCooldownMs: env.QR_PROVIDER_COOLDOWN_SECONDS * 1000 },
         })
       : null;
-  if (!qrMock && qrCollect && !webhookUrl) log.warn("QR_PUBLIC_URL / ATC_WEBHOOK_URL not set: ATC payments are only seen by polling verify");
+  if (qrWebhook.atc && !webhookUrl) log.warn("QR_PUBLIC_URL / ATC_WEBHOOK_URL not set: ATC payments are only seen by polling verify");
   return {
     fx: createFxService(env),
     env, runtime, nets, db, log, relayer, crosschain, vault, vaults, role, monitor, resources, forwarder, correlate: sqliteCorrelate(db), qrMock, qrCollect, qrWebhook, tenants,
