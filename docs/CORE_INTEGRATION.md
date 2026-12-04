@@ -79,3 +79,11 @@ datos históricos. Los parsers de autoridad y compromisos v1 de Core permanecen
 intactos hasta acordar cualquier cambio del contrato firmado. El fixture debe
 copiarse y probarse en un PR separado de Core basado en su HEAD actualizado;
 esta rama todavía no acredita ese gate cruzado.
+
+### Propuesta de frontera y evidencia N-15
+
+Recibir el sobre de autoridad con su versión explícita. Parsear el intent y el mandato mediante Core. Autenticar aprobación y autoridad con el mecanismo acordado antes de traducir la red. `matchesApprovalBinding` compara metadatos con el hash de la acción financiera que el consumidor ya verificó por separado. Mantener el intent original y calcular su compromiso con el identificador literal de Core. Resolver el identificador operativo con el mapeo existente y comprobar que coincide con `nets.stellar.id` y con la red operativa del recurso. Una discrepancia se rechaza antes de consultar o escribir una operación.
+
+Persistir el sobre original y su compromiso junto a los identificadores operativos y a la clave idempotente ya validada. Asociar al registro existente de idempotencia el hash de la solicitud vinculada al tenant y al entorno. Reutilizar el registro si coinciden la clave y el hash; devolver conflicto si una misma clave se presenta con otro contenido. Las filas históricas de Infrastructure conservan `stellar:pubnet` y los compromisos v1 conservan `stellar:mainnet`. La ruta ya existente de CCTP conserva su contrato y claves.
+
+El fixture añade firmas Ed25519 sintéticas sobre cada compromiso v1, un identificador de petición y una ventana de aprobación. Las firmas fijan bytes de prueba para detectar modificaciones de red; la selección de proveedor de firmas y el formato de autorización del futuro consumidor requieren acuerdo. Los responsables de Core pueden consumir el fixture compartido y ejecutar el mismo contrato contra el release que adopten. La activación espera la revisión de Saúl y Omar y el gate cruzado de ambos repositorios.
