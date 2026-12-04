@@ -105,7 +105,8 @@ unusable credentials. No HTTP or MCP route can issue keys.
 `GET /v1/auth/context` accepts any authenticated key, including accounts:read only, and returns
 its own tenant, scopes, environment and safe credential metadata with Cache-Control: no-store.
 It never returns the full key or hash. No new scope grants operator Vault/monitor access.
-Explicit invalid Authorization never falls back to the unauthenticated loopback dev operator.
+Explicit invalid Authorization never falls back to the unauthenticated loopback dev operator, which exists only
+with TILCAI_DEV_LOOPBACK=true and TILCAI_API_KEYS empty (SEC-04; forbidden in mainnet).
 
 Migration 7 adds environment/expiry/last-use columns and append-only lifecycle events.
 Existing issued keys retain no expiry until rotated, remain testnet credentials, and must be

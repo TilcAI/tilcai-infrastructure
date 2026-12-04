@@ -104,7 +104,8 @@ export function registerMonitorRoutes(app: FastifyInstance, ctx: AppContext): vo
       const raw = req.body as Buffer;
       const key = ctx.runtime.relayerWebhookSigningKey;
       const signature = req.headers["x-signature"];
-      const trusted = key ? verifyRelayerSignature(key, raw, typeof signature === "string" ? signature : undefined) : isLoopback(req.ip);
+      // Without a signing key only the development mode trusts the relayer on this host (SEC-04).
+      const trusted = key ? verifyRelayerSignature(key, raw, typeof signature === "string" ? signature : undefined) : ctx.env.TILCAI_DEV_LOOPBACK && isLoopback(req.ip);
       if (!trusted) return send(reply, 401, { error: new DomainError("UNAUTHENTICATED").contract });
       let body: unknown;
       try {

@@ -101,6 +101,9 @@ test("mainnet rejects test endpoints, reused credentials and development signers
   assert.throws(() => loadEnv(mainnetSource({ CCTP_ROUTER_FUJI: EVM_ROUTER })), /CCTP_ROUTER_AVALANCHE_MAINNET/);
   assert.throws(() => loadEnv(mainnetSource({ DEV_EVM_PAYER_PRIVATE_KEY: "development-only" })), /DEV_EVM_PAYER_PRIVATE_KEY/);
   assert.throws(() => loadEnv(mainnetSource({ QR_MOCK_ENABLED: "true", QR_MOCK_EMAIL: "mock@example.invalid", QR_MOCK_PASSWORD: "not-a-secret" })), /QR_MOCK_ENABLED/);
+  // SEC-04: a mainnet process never trusts its host without a credential.
+  assert.throws(() => loadEnv(mainnetSource({ TILCAI_DEV_LOOPBACK: "true" })), /TILCAI_DEV_LOOPBACK/);
+  assert.equal(loadEnv(mainnetSource({ TILCAI_DEV_LOOPBACK: "false" })).TILCAI_DEV_LOOPBACK, false);
 });
 
 /** Only what the crosschain route needs: the gasless router and a relayer per chain. */

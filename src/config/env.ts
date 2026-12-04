@@ -28,6 +28,13 @@ const schema = z.object({
   TILCAI_ENV: z.enum(["testnet", "mainnet"]).default("testnet"),
   /** Second, explicit switch: a mainnet process is read-only (quotes, status) until this is true. */
   MAINNET_TRANSACTIONS_ENABLED: flag,
+  /**
+   * Local development only (SEC-04). A request whose address is this host (127.0.0.1, ::1) is trusted without a
+   * credential: as the operator while TILCAI_API_KEYS is empty, as the relayer while RELAYER_WEBHOOK_SIGNING_KEY is
+   * empty, and in the QR mock simulator. Off by default: a local proxy turns remote traffic into loopback traffic.
+   * Forbidden in mainnet.
+   */
+  TILCAI_DEV_LOOPBACK: flag,
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 
   // FX market data is shared by mainnet and testnet, credentials stay server-side.
@@ -150,8 +157,8 @@ const schema = z.object({
    */
   MONITOR_PENDING_MAX_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   /**
-   * The relayer's WEBHOOK_SIGNING_KEY: authenticates POST /v1/webhooks/relayer. Empty = only
-   * unsigned notifications from loopback are accepted.
+   * The relayer's WEBHOOK_SIGNING_KEY: authenticates POST /v1/webhooks/relayer. Empty = every notification is
+   * refused, unless TILCAI_DEV_LOOPBACK accepts unsigned ones from this host.
    */
   RELAYER_WEBHOOK_SIGNING_KEY: z.string().default(""),
   RELAYER_WEBHOOK_SIGNING_KEY_MAINNET: z.string().default(""),
@@ -280,6 +287,7 @@ const checked = schema.superRefine((env, ctx) => {
     need(!env.STELLAR_OPERATOR_SECRET, "STELLAR_OPERATOR_SECRET", "local signing is forbidden in mainnet");
     need(env.STELLAR_MINT_SUBMITTER === "relayer", "STELLAR_MINT_SUBMITTER", "must be relayer in mainnet");
     need(!env.QR_MOCK_ENABLED, "QR_MOCK_ENABLED", "forbidden in mainnet");
+    need(!env.TILCAI_DEV_LOOPBACK, "TILCAI_DEV_LOOPBACK", "forbidden in mainnet");
     for (const key of ["RPC_AVALANCHE_MAINNET", "RPC_STELLAR_MAINNET", "HORIZON_STELLAR_MAINNET", "IRIS_API_URL_MAINNET"] as const) {
       need(!/(test|fuji|sandbox)/i.test(env[key]), key, "must not point to a test network");
     }

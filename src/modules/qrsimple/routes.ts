@@ -20,10 +20,10 @@ export const QR_MOCK_PREFIX = "/mock/vendis";
  *   POST {prefix}/simulate/deposit                          pays a QR and sends the notification
  *
  * The Vendis endpoints answer in Vendis's shapes and authenticate with the token of
- * `login`, not with TilcAI's API keys. The simulator is open to the host itself; from
- * anywhere else it needs `?key=<QR_MOCK_SIMULATOR_KEY>` or a TilcAI API key.
+ * `login`, not with TilcAI's API keys. The simulator needs `?key=<QR_MOCK_SIMULATOR_KEY>` or a TilcAI
+ * API key; the host itself is trusted only in the development mode (`devLoopback`, TILCAI_DEV_LOOPBACK).
  */
-export function registerQrMock(app: FastifyInstance, o: { mock: QrSimpleMock; apiKeys: readonly string[]; simulatorKey: string; callbackUrl: string }): void {
+export function registerQrMock(app: FastifyInstance, o: { mock: QrSimpleMock; apiKeys: readonly string[]; simulatorKey: string; callbackUrl: string; devLoopback: boolean }): void {
   const { mock } = o;
   const json = (reply: FastifyReply, status: number, body: unknown) => reply.code(status).type("application/json; charset=utf-8").send(JSON.stringify(body));
 
@@ -60,12 +60,12 @@ export function registerQrMock(app: FastifyInstance, o: { mock: QrSimpleMock; ap
 
       // ── Simulator ─────────────────────────────────────────────────────────
       const mayOperate = (req: FastifyRequest): boolean => {
-        if (isLoopback(req.ip)) return true;
+        if (o.devLoopback && isLoopback(req.ip)) return true;
         const key = (req.query as { key?: unknown }).key;
         if (o.simulatorKey && typeof key === "string" && matchesAny(key, [o.simulatorKey])) return true;
         return matchesAny(bearerOf(req.headers.authorization), o.apiKeys);
       };
-      const denied = (reply: FastifyReply) => json(reply, 401, { success: false, message: "Abre el simulador desde el equipo donde corre TilcAI o añade ?key=<QR_MOCK_SIMULATOR_KEY>" });
+      const denied = (reply: FastifyReply) => json(reply, 401, { success: false, message: "Añade ?key=<QR_MOCK_SIMULATOR_KEY> o una clave de TilcAI; desde el mismo equipo, con TILCAI_DEV_LOOPBACK=true" });
 
       scope.get("/", async (req, reply) => {
         if (!mayOperate(req)) return denied(reply);

@@ -131,7 +131,9 @@ tercero (*tenant*) y lleva permisos:
 - Las claves emitidas con `npm run tenant -- key` pertenecen a un tercero y solo ven lo suyo:
   `payments` para cotizar y pagar, `accounts:read` y `accounts:write` para sus cuentas. Nunca
   alcanzan el vault, el registro de eventos ni el relayer (403).
-- Sin `TILCAI_API_KEYS`, solo loopback entra, como operador con todos los permisos (desarrollo).
+- Sin `TILCAI_API_KEYS` solo autentican las claves emitidas. Para desarrollo local, `TILCAI_DEV_LOOPBACK=true`
+  hace de este host el operador con todos los permisos (y confía en el webhook sin firma y en el simulador del
+  mock desde aquí). Está apagado por defecto, prohibido en mainnet y nunca debe ir detrás de un proxy (SEC-04).
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
