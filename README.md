@@ -21,7 +21,7 @@ Plan y arquitectura completos: [`documentation/TILCAI_PLAN_ARQUITECTURA_BACKEND_
 Contexto para el equipo de lo que se hizo hoy sobre los issues asignados a OmarQV (con Claude Code). Detalle en cada PR y en `AGENT_HISTORY.md`.
 
 **Entorno**
-- [x] Node.js local en **24.22.1**, la misma versión mayor que la imagen (`deploy/Dockerfile`, `NODE_VERSION=24`). Con Node 22.16 fallaban 17 tests de `node:sqlite` (`column index out of range`). Con Node 24 `main` pasa 193/193, y cada PR, su suite completa.
+- [x] Node.js local en **24.22.1**, la misma versión mayor que la imagen (`deploy/Dockerfile`; desde SEC-16 la imagen y CI usan la versión exacta de `.nvmrc`). Con Node 22.16 fallaban 17 tests de `node:sqlite` (`column index out of range`). Con Node 24 `main` pasa 193/193, y cada PR, su suite completa.
 
 **PRs abiertos** (todos con `npm test` y `npm run typecheck` en verde con Node 24)
 

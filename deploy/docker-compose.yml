@@ -10,7 +10,7 @@ name: tilcai
 
 services:
   redis:
-    image: redis:7-bookworm
+    image: redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
     command: [redis-server, --appendonly, "yes", --save, "60", "1"]
     volumes:
       - redis-data:/data

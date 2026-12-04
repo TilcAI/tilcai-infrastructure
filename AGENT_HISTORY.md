@@ -9406,6 +9406,48 @@ Validación: 324 tests unitarios, 5 Python y 5 TTL, typecheck, lint y comprobaci
 
 Notion sincronizado: [organización](https://app.notion.com/p/4292dc79a42581f6b3c0c6ffd796bcf7), [API](https://app.notion.com/p/4292dc79a4258116949fe76201bb0b13) y [redes](https://app.notion.com/p/4292dc79a425813c9e39cb7ae924495c).
 
+## 2026-12-02T15:53:20Z · OmarQV · Claude Code (claude-opus-5-5)
+
+- **Sesión:** 326c05ab-c025-4213-8616-d60e79d08efb
+- **Rama:** fix/sec-16-reproducible-supply-chain
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> Super. Vamos trabajando en mis issues. Jhamil me dijo que tiene bloqueado algunas issues porque necesita que termine mis issues que necesita el, trabaja en ello. Y recuerda que cada implementación debes subirla con una buena cantidad de commits (por ejemplo 15 20, de acuerdo al tamaño de la issue/implementacion)
+
+### Salida
+
+Orden por dependencias HARD: SEC-16 (#75) bloquea SEC-06 de JHAMILCALI (y SEC-02, SEC-04, SEC-13); SEC-04 (#64) bloquea SEC-07 de JHAMILCALI, del que dependen SEC-12 y SEC-15. Se empezó SEC-16 en `fix/sec-16-reproducible-supply-chain` (19 commits subidos, sin PR todavía): npm como único gestor (se elimina pnpm-lock.yaml), Node 24.23.0 en .nvmrc, engines, CI e imagen; Actions por commit; Node, Litestream y Redis por versión y digest; `test/unit/supply-chain.test.ts` (6 pruebas, comprobadas contra regresiones); `npm run verify:clean` (instalación limpia de HEAD en un worktree temporal; falla si tilcai-core es un enlace local); `docs/supply-chain.md` y READMEs con el estado real de CI/CD (publicación y despliegue apagados desde #58). Hallazgo: en la máquina local `node_modules/tilcai-core` era un enlace al checkout de tilcai-core. Pendiente, por falta del scope read:packages en el token: regenerar el lockfile (tsx a dependencias, eslint exacto, imagen sin devDependencies), correr verify:clean, abrir el PR y lanzar el job verify del contenedor.
+
+## 2026-12-02T16:25:39Z · OmarQV · Claude Code (claude-opus-5-5)
+
+- **Sesión:** 326c05ab-c025-4213-8616-d60e79d08efb
+- **Rama:** fix/sec-16-reproducible-supply-chain
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> Hazlo, todas las observaciones, correcciones, actualizaciones, ejecutalas y tenlo todo actualizado. Si necesito realizar algo yo manualmente me das los pasos.
+
+### Salida
+
+Se pidió al usuario autorizar el scope read:packages (flujo de dispositivo de gh). Con él: se quitó el enlace local node_modules/tilcai-core (sin tocar el checkout de tilcai-core) y se instaló el paquete publicado @tilcai/core@0.1.0 con `npm ci --ignore-scripts`; lint, typecheck y 330/330. SEC-16 completado en la rama: tsx pasa a dependencias de producción, eslint y typescript-eslint en versiones exactas (lockfile regenerado), la imagen instala con `npm ci --omit=dev --ignore-scripts` (simulado sin Docker: 224 paquetes y /health ok), supply-chain.test.ts sube a 8 pruebas y docs/supply-chain.md registra la evidencia. `npm run verify:clean` pasó sobre f4d5b58: instalación limpia, lint, typecheck y 332/332. Se descargó y verificó (SHA-256) el instalador oficial de Node 24.23.0 para el equipo local; su instalación requiere permisos de administrador y queda como paso manual. SEC-04 avanza en su propia rama.
+
+## 2026-12-02T16:25:39Z · OmarQV · Claude Code (claude-opus-5-5)
+
+- **Sesión:** 326c05ab-c025-4213-8616-d60e79d08efb
+- **Rama:** fix/sec-16-reproducible-supply-chain
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> [pegado: los pasos para autorizar read:packages en https://github.com/login/device] Para que necesitamos hacer esto?
+
+### Salida
+
+Explicación: @tilcai/core es un paquete privado de GitHub Packages; npm necesita un token con read:packages para descargarlo, y el de gh no lo tenía (401). Sin él no se podía reinstalar node_modules (faltaban los paquetes de Solana), regenerar el lockfile de SEC-16 ni correr verify:clean. Es un permiso de solo lectura, se usa como NODE_AUTH_TOKEN al ejecutar npm y no se guarda en archivos. Alternativa ofrecida: dejar la verificación al CI.
+
 ## 2026-12-02T16:29:39Z · OmarQV · Claude Code (claude-opus-5-5)
 
 - **Sesión:** 326c05ab-c025-4213-8616-d60e79d08efb
