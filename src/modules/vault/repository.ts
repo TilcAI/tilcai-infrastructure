@@ -1,170 +1,316 @@
 import type { DatabaseSync } from "node:sqlite";
 import { tx } from "../../db/sqlite.ts";
-import type { VaultDisbursementId } from "../../shared/ids.ts";
-import type { DisbursementEvent, DisbursementState, VaultDisbursement } from "./domain.ts";
+import {
+  applyVaultEvent,
+  parseVaultDisbursement,
+  type VaultDisbursement,
+  type VaultEvent,
+  type VaultIdentity,
+} from "tilcai-core/vault";
+import {
+  paymentIdempotencyNamespace,
+  sameAsset,
+  type PaymentAsset,
+} from "tilcai-core/payments";
+
+/** The exact vault a service may process. `vaultId`, `version` and `tenantId` narrow it further when given. */
+export interface VaultScope {
+  address: string;
+  asset: PaymentAsset;
+  vaultId?: string;
+  version?: number;
+  tenantId?: string;
+}
 
 export class ConcurrentUpdateError extends Error {
   constructor() {
     super("Disbursement was modified concurrently.");
   }
 }
-
-export interface VaultRepository {
-  /** Returns the existing request when its key was admitted concurrently. */
-  insert(d: VaultDisbursement, ev: DisbursementEvent, admit?: (pendingAtomic: bigint) => void): VaultDisbursement | undefined;
-  /** Durable token changed whenever capacity is released by a terminal transition. */
-  capacityRevision(network: string, vault: string): bigint;
-  get(id: VaultDisbursementId): VaultDisbursement | undefined;
-  getByIdempotencyKey(key: string): VaultDisbursement | undefined;
-  /** The payout of a reference that has not failed, if there is one. */
-  getByReference(vault: string, reference: string): VaultDisbursement | undefined;
-  /** Optimistic update: fails if `expectedVersion` is stale. Appends the event atomically. */
-  update(d: VaultDisbursement, expectedVersion: number, ev?: DisbursementEvent): VaultDisbursement;
-  /** Payouts to reconcile now; with `network`, only that network's (each network has its own service). */
-  listDue(nowIso: string, limit: number, network?: string): VaultDisbursement[];
-  /** USDC already promised to payouts that have not finished. */
-  pendingAtomic(vault: string): bigint;
-  events(id: VaultDisbursementId): DisbursementEvent[];
+export interface Work {
+  disbursement: VaultDisbursement;
+  fromBlock: bigint;
+  nextCheckAt: string;
 }
-
-const big = (v: unknown): bigint | null => (v === null || v === undefined ? null : BigInt(v as string));
-const str = (v: bigint | null): string | null => (v === null ? null : v.toString());
-const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
+export type FinancialEvent = { type: "ADMITTED"; at: string } | VaultEvent;
+export interface VaultRepository {
+  insert(
+    d: VaultDisbursement,
+    fromBlock: bigint,
+    admit: (pending: bigint) => void,
+  ): VaultDisbursement | undefined;
+  get(id: string): VaultDisbursement | undefined;
+  getByIdempotencyKey(
+    tenant: string,
+    environment: "testnet" | "mainnet",
+    key: string,
+  ): VaultDisbursement | undefined;
+  /** Capacity belongs to one physical vault: network + address (+ asset when given). Never to a tenant. */
+  capacityRevision(network: string, vault: string, asset?: PaymentAsset): number;
+  pendingAtomic(vault: string, network: string, asset?: PaymentAsset): bigint;
+  /** With `vault`, only the obligations frozen to that exact physical vault: a rotated-out vault must not occupy the new one's queue. */
+  listDue(now: string, limit: number, network: string, vault?: VaultScope): Work[];
+  /** Distinct frozen identities (and their tenant) with PENDING work: the vaults a worker must still serve, retired ones included. */
+  pendingIdentities(): { tenantId: string; vault: VaultIdentity }[];
+  work(id: string): Work;
+  claim(
+    id: string,
+    revision: number,
+    now: string,
+    until: string,
+    token: string,
+  ): boolean;
+  finish(id: string, token: string, nextCheckAt: string): void;
+  apply(
+    d: VaultDisbursement,
+    event: VaultEvent,
+    leaseToken?: string,
+  ): VaultDisbursement;
+  events(id: string): FinancialEvent[];
+}
+const namespace = (d: VaultDisbursement) =>
+  paymentIdempotencyNamespace(
+    d.tenantId,
+    d.vault.environment,
+    "vault",
+    d.idempotencyKey,
+  );
+const address = (network: string, value: string) =>
+  network.startsWith("eip155:") ? value.toLowerCase() : value;
+type Row = { body: string; from_block: string; next_check_at: string };
 
 export class SqliteVaultRepository implements VaultRepository {
-  constructor(private readonly db: DatabaseSync) {}
-
-  insert(d: VaultDisbursement, ev: DisbursementEvent, admit?: (pendingAtomic: bigint) => void): VaultDisbursement | undefined {
+  constructor(private readonly db: DatabaseSync) {
+    // No inferred conversion of in-flight money. An operator must reconcile the old ledger first.
+    if (
+      (
+        db.prepare("SELECT count(*) AS n FROM vault_disbursements").get() as {
+          n: number;
+        }
+      ).n > 0
+    ) {
+      throw new Error(
+        "Core 0.3 requires a reconfigured vault database: reconcile and archive the previous vault ledger before startup. Existing records were preserved.",
+      );
+    }
+  }
+  get(id: string): VaultDisbursement | undefined {
+    const row = this.db
+      .prepare("SELECT body FROM vault_payments WHERE id=?")
+      .get(id) as Row | undefined;
+    return row && parseVaultDisbursement(JSON.parse(row.body));
+  }
+  getByIdempotencyKey(
+    tenant: string,
+    environment: "testnet" | "mainnet",
+    key: string,
+  ): VaultDisbursement | undefined {
+    const row = this.db
+      .prepare("SELECT body FROM vault_payments WHERE namespace=?")
+      .get(paymentIdempotencyNamespace(tenant, environment, "vault", key)) as
+      Row | undefined;
+    return row && parseVaultDisbursement(JSON.parse(row.body));
+  }
+  insert(
+    value: VaultDisbursement,
+    fromBlock: bigint,
+    admit: (pending: bigint) => void,
+  ): VaultDisbursement | undefined {
+    const d = parseVaultDisbursement(value);
     return tx(this.db, () => {
-      // Resolve idempotency before any capacity/snapshot checks under the writer lock.
-      const existing = this.getByIdempotencyKey(d.idempotencyKey);
+      const existing = this.getByIdempotencyKey(
+        d.tenantId,
+        d.vault.environment,
+        d.idempotencyKey,
+      );
       if (existing) return existing;
-      const rows = this.db.prepare("SELECT amount_atomic FROM vault_disbursements WHERE network = ? AND vault = ? AND state IN ('REQUESTED','SUBMITTED')")
-        .all(d.network, d.vault.toLowerCase()) as Array<{ amount_atomic: string }>;
-      admit?.(rows.reduce((sum, row) => sum + BigInt(row.amount_atomic), 0n));
+      admit(this.pendingAtomic(d.vault.address, d.vault.asset.network));
       this.db
         .prepare(
-          `INSERT INTO vault_disbursements (id, state, uncertain, network, vault, to_address, amount_atomic, reference,
-            idempotency_key, request_hash, from_block, attempts, next_check_at, created_at, updated_at, version)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+          `INSERT INTO vault_payments(id,namespace,tenant,environment,external_ref,network,vault,body,revision,capacity_revision)
+        VALUES(?,?,?,?,?,?,?,?,?,0)`,
         )
         .run(
-          d.id, d.state, d.uncertain ? 1 : 0, d.network, d.vault.toLowerCase(), d.to, d.amountAtomic.toString(), d.reference,
-          d.idempotencyKey, d.requestHash, d.fromBlock.toString(), d.attempts, d.nextCheckAt, d.createdAt, d.updatedAt,
+          d.id,
+          namespace(d),
+          d.tenantId,
+          d.vault.environment,
+          d.externalRef,
+          d.vault.asset.network,
+          address(d.vault.asset.network, d.vault.address),
+          JSON.stringify(d),
+          d.revision,
         );
-      this.appendEvent(ev);
+      // Outbox and obligation/hold/event are committed together; POST never submits.
+      this.db
+        .prepare(
+          "INSERT INTO vault_work(id,from_block,next_check_at) VALUES(?,?,?)",
+        )
+        .run(d.id, fromBlock.toString(), d.createdAt);
+      this.append(d.id, { type: "ADMITTED", at: d.createdAt });
       return undefined;
     });
   }
-
-  capacityRevision(network: string, vault: string): bigint {
-    // seq is durable and monotonic. No schema change or clock resolution assumption.
-    const stmt = this.db.prepare(`SELECT COALESCE(MAX(e.seq), 0) AS revision
-      FROM vault_disbursement_events e JOIN vault_disbursements d ON d.id = e.disbursement_id
-      WHERE d.network = ? AND d.vault = ? AND e.to_state IN ('CONFIRMED','FAILED')
-        AND e.from_state IS NOT e.to_state`);
-    stmt.setReadBigInts(true);
-    return (stmt.get(network, vault.toLowerCase()) as { revision: bigint }).revision;
+  pendingAtomic(vault: string, network: string, asset?: PaymentAsset): bigint {
+    const rows = this.db
+      .prepare("SELECT body FROM vault_payments WHERE vault=? AND network=?")
+      .all(address(network, vault), network) as Row[];
+    // Physical treasury capacity includes all tenants and FAILED obligations whose hold remains.
+    return rows.reduce((n, row) => {
+      const d = parseVaultDisbursement(JSON.parse(row.body));
+      if (asset && !sameAsset(d.vault.asset, asset)) return n;
+      return n + (d.reservation.state === "HELD" ? BigInt(d.amountAtomic) : 0n);
+    }, 0n);
   }
-
-  get(id: VaultDisbursementId): VaultDisbursement | undefined {
-    const r = this.db.prepare("SELECT * FROM vault_disbursements WHERE id = ?").get(id);
-    return r ? this.toDisbursement(r as Record<string, any>) : undefined;
+  capacityRevision(network: string, vault: string, asset?: PaymentAsset): number {
+    if (!asset)
+      return (
+        this.db
+          .prepare(
+            "SELECT COALESCE(SUM(capacity_revision),0) AS n FROM vault_payments WHERE network=? AND vault=?",
+          )
+          .get(network, address(network, vault)) as { n: number }
+      ).n;
+    const rows = this.db
+      .prepare(
+        "SELECT body,capacity_revision AS n FROM vault_payments WHERE network=? AND vault=?",
+      )
+      .all(network, address(network, vault)) as (Row & { n: number })[];
+    return rows.reduce(
+      (sum, row) =>
+        sameAsset(parseVaultDisbursement(JSON.parse(row.body)).vault.asset, asset)
+          ? sum + row.n
+          : sum,
+      0,
+    );
   }
-
-  getByIdempotencyKey(key: string): VaultDisbursement | undefined {
-    const r = this.db.prepare("SELECT * FROM vault_disbursements WHERE idempotency_key = ?").get(key);
-    return r ? this.toDisbursement(r as Record<string, any>) : undefined;
-  }
-
-  getByReference(vault: string, reference: string): VaultDisbursement | undefined {
+  work(id: string): Work {
     const r = this.db
-      .prepare("SELECT * FROM vault_disbursements WHERE vault = ? AND reference = ? AND state <> 'FAILED'")
-      .get(vault.toLowerCase(), reference);
-    return r ? this.toDisbursement(r as Record<string, any>) : undefined;
+      .prepare(
+        "SELECT p.body,w.from_block,w.next_check_at FROM vault_payments p JOIN vault_work w USING(id) WHERE id=?",
+      )
+      .get(id) as Row;
+    return {
+      disbursement: parseVaultDisbursement(JSON.parse(r.body)),
+      fromBlock: BigInt(r.from_block),
+      nextCheckAt: r.next_check_at,
+    };
   }
-
-  update(d: VaultDisbursement, expectedVersion: number, ev?: DisbursementEvent): VaultDisbursement {
-    const next = { ...d, version: expectedVersion + 1 };
+  listDue(now: string, limit: number, network: string, vault?: VaultScope): Work[] {
+    const rows = this.db
+      .prepare(
+        `SELECT p.id FROM vault_payments p JOIN vault_work w USING(id)
+      WHERE p.network=? AND (? IS NULL OR p.vault=?) AND json_extract(p.body,'$.status')='PENDING' AND w.next_check_at<=?
+        AND (w.lease_until IS NULL OR w.lease_until<=?) ORDER BY w.next_check_at,p.id`,
+      )
+      .all(
+        network,
+        vault ? address(network, vault.address) : null,
+        vault ? address(network, vault.address) : null,
+        now,
+        now,
+      ) as { id: string }[];
+    // The asset is inside the frozen body: filter it here so the LIMIT only counts this vault's work.
+    const work: Work[] = [];
+    for (const r of rows) {
+      const w = this.work(r.id);
+      const d = w.disbursement;
+      if (
+        vault &&
+        (!sameAsset(d.vault.asset, vault.asset) ||
+          (vault.vaultId !== undefined && d.vault.vaultId !== vault.vaultId) ||
+          (vault.version !== undefined && d.vault.version !== vault.version) ||
+          (vault.tenantId !== undefined && d.tenantId !== vault.tenantId))
+      )
+        continue;
+      work.push(w);
+      if (work.length === limit) break;
+    }
+    return work;
+  }
+  pendingIdentities(): { tenantId: string; vault: VaultIdentity }[] {
+    const rows = this.db
+      .prepare("SELECT body FROM vault_payments WHERE json_extract(body,'$.status')='PENDING'")
+      .all() as Row[];
+    const seen = new Map<string, { tenantId: string; vault: VaultIdentity }>();
+    for (const row of rows) {
+      const d = parseVaultDisbursement(JSON.parse(row.body));
+      const key = JSON.stringify([d.tenantId, d.vault]);
+      if (!seen.has(key)) seen.set(key, { tenantId: d.tenantId, vault: d.vault });
+    }
+    return [...seen.values()];
+  }
+  claim(
+    id: string,
+    revision: number,
+    now: string,
+    until: string,
+    token: string,
+  ): boolean {
+    return (
+      Number(
+        this.db
+          .prepare(
+            `UPDATE vault_work SET lease_until=?,lease_token=? WHERE id=? AND
+      (lease_until IS NULL OR lease_until<=?) AND EXISTS(SELECT 1 FROM vault_payments p WHERE p.id=vault_work.id AND p.revision=?)`,
+          )
+          .run(until, token, id, now, revision).changes,
+      ) === 1
+    );
+  }
+  finish(id: string, token: string, nextCheckAt: string): void {
+    this.db
+      .prepare(
+        "UPDATE vault_work SET next_check_at=?,lease_until=NULL,lease_token=NULL WHERE id=? AND lease_token=?",
+      )
+      .run(nextCheckAt, id, token);
+  }
+  apply(
+    d: VaultDisbursement,
+    event: VaultEvent,
+    leaseToken?: string,
+  ): VaultDisbursement {
+    const next = applyVaultEvent(d, event);
     tx(this.db, () => {
-      const res = this.db
+      if (
+        leaseToken &&
+        !this.db
+          .prepare(
+            "SELECT 1 FROM vault_work WHERE id=? AND lease_token=? AND lease_until>?",
+          )
+          .get(d.id, leaseToken, event.at)
+      )
+        throw new ConcurrentUpdateError();
+      const changedCapacity =
+        d.reservation.state !== next.reservation.state ? 1 : 0;
+      const r = this.db
         .prepare(
-          `UPDATE vault_disbursements SET state=?, uncertain=?, submission_id=?, requested_at=?, tx_hash=?, block_number=?,
-            attempts=?, next_check_at=?, last_error=?, failure_code=?, updated_at=?, version=?
-           WHERE id=? AND version=?`,
+          "UPDATE vault_payments SET body=?,revision=?,capacity_revision=capacity_revision+? WHERE id=? AND revision=?",
         )
         .run(
-          next.state, next.uncertain ? 1 : 0, next.submissionId, next.requestedAt, next.txHash, str(next.blockNumber),
-          next.attempts, next.nextCheckAt, next.lastError, next.failureCode, next.updatedAt, next.version, next.id, expectedVersion,
+          JSON.stringify(next),
+          next.revision,
+          changedCapacity,
+          d.id,
+          d.revision,
         );
-      if (Number(res.changes) !== 1) throw new ConcurrentUpdateError();
-      if (ev) this.appendEvent(ev);
+      if (Number(r.changes) !== 1) throw new ConcurrentUpdateError();
+      this.append(d.id, event);
     });
     return next;
   }
-
-  listDue(nowIso: string, limit: number, network?: string): VaultDisbursement[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM vault_disbursements
-         WHERE state IN ('REQUESTED','SUBMITTED') AND next_check_at <= ?${network ? " AND network = ?" : ""}
-         ORDER BY next_check_at LIMIT ?`,
-      )
-      .all(...(network ? [nowIso, network, limit] : [nowIso, limit]));
-    return rows.map((r) => this.toDisbursement(r as Record<string, any>));
+  events(id: string): FinancialEvent[] {
+    return (
+      this.db
+        .prepare(
+          "SELECT body FROM vault_payment_events WHERE payment_id=? ORDER BY seq",
+        )
+        .all(id) as { body: string }[]
+    ).map((r) => JSON.parse(r.body));
   }
-
-  pendingAtomic(vault: string): bigint {
-    const rows = this.db
-      .prepare("SELECT amount_atomic FROM vault_disbursements WHERE vault = ? AND state IN ('REQUESTED','SUBMITTED')")
-      .all(vault.toLowerCase()) as Array<{ amount_atomic: string }>;
-    return rows.reduce((sum, r) => sum + BigInt(r.amount_atomic), 0n);
-  }
-
-  events(id: VaultDisbursementId): DisbursementEvent[] {
-    const rows = this.db
-      .prepare("SELECT * FROM vault_disbursement_events WHERE disbursement_id = ? ORDER BY seq")
-      .all(id) as Array<Record<string, any>>;
-    return rows.map((r) => ({
-      disbursementId: r.disbursement_id,
-      from: r.from_state,
-      to: r.to_state,
-      note: r.note,
-      ...(r.data_json ? { data: JSON.parse(r.data_json) } : {}),
-      at: r.at,
-    }));
-  }
-
-  private appendEvent(ev: DisbursementEvent): void {
+  private append(id: string, event: FinancialEvent): void {
     this.db
-      .prepare("INSERT INTO vault_disbursement_events (disbursement_id, from_state, to_state, note, data_json, at) VALUES (?,?,?,?,?,?)")
-      .run(ev.disbursementId, ev.from, ev.to, ev.note, ev.data ? json(ev.data) : null, ev.at);
-  }
-
-  private toDisbursement(r: Record<string, any>): VaultDisbursement {
-    return {
-      id: r.id,
-      state: r.state as DisbursementState,
-      uncertain: r.uncertain === 1,
-      network: r.network,
-      vault: r.vault,
-      to: r.to_address,
-      amountAtomic: BigInt(r.amount_atomic),
-      reference: r.reference,
-      idempotencyKey: r.idempotency_key,
-      requestHash: r.request_hash,
-      submissionId: r.submission_id,
-      requestedAt: r.requested_at,
-      fromBlock: BigInt(r.from_block),
-      txHash: r.tx_hash,
-      blockNumber: big(r.block_number),
-      attempts: r.attempts,
-      nextCheckAt: r.next_check_at,
-      lastError: r.last_error,
-      failureCode: r.failure_code,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-      version: r.version,
-    };
+      .prepare("INSERT INTO vault_payment_events(payment_id,body) VALUES(?,?)")
+      .run(id, JSON.stringify(event));
   }
 }

@@ -17,15 +17,12 @@ async function rejects(p: Promise<unknown> | (() => unknown), code: string) {
   await assert.rejects(async () => (typeof p === "function" ? p() : p), (e: unknown) => e instanceof DomainError && e.contract.code === code);
 }
 
-/** Every recorded transition must respect the shared tilcai-shared-v1 payment graph. */
+/** Every recorded transition must respect the shared tilcai-shared-v2 payment graph. */
 function assertSharedGraph(h: ReturnType<typeof harness>, id: string) {
   const evs = h.repo.events(id as never);
-  let prev = paymentStateOf("AWAITING_BURN", false);
-  let uncertain = false;
+  let prev = paymentStateOf("AWAITING_BURN");
   for (const e of evs.slice(1)) {
-    if (e.note.startsWith("flagged uncertain")) uncertain = true;
-    if (e.to === "SETTLED" || e.to === "FAILED") uncertain = false;
-    const next = paymentStateOf(e.to, uncertain);
+    const next = paymentStateOf(e.to);
     assert.ok(prev === next || canTransition("payment", prev, next), `${prev} → ${next}`);
     prev = next;
   }
@@ -125,7 +122,7 @@ test("reverted burn fails; unknown burn becomes UNCERTAIN, never FAILED", async 
   const p = await h.svc.step(h.svc.mustGet(b.payment.id));
   assert.equal(p.state, "BURN_SUBMITTED");
   assert.equal(p.uncertain, true);
-  assert.equal(h.svc.view(p.id).paymentState, "UNCERTAIN");
+  assert.equal(h.svc.view(p.id).paymentState, "PENDING");
 });
 
 test("attested message that disagrees with the quote is never minted", async () => {

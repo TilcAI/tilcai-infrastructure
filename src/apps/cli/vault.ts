@@ -1,9 +1,9 @@
 /**
  * TilcaiVault from the command line (Avalanche Fuji or Monad Testnet).
  *
- *   npm run vault -- status                                      # the vault on-chain (VAULT_FUJI / VAULT_MONAD_TESTNET)
+ *   npm run vault -- status --vault 0x…                         # explicit tenant vault
  *   npm run vault -- deploy [--owner 0x…] [--operator 0x…] [--max 100] [--daily 1000]
- *   npm run vault -- withdraw --to 0x… --amount 5                # owner takes USDC back out
+ *   npm run vault -- withdraw --vault 0x… --to 0x… --amount 5                # owner takes USDC back out
  *
  * Add `--network monad-testnet` (default `fuji`) to act on Monad Testnet.
  * `deploy` and `withdraw` sign with DEV_EVM_PAYER_PRIVATE_KEY and pay their gas in the native
@@ -29,6 +29,7 @@ const target = selectCliNetwork(env);
 const { values: a, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    vault: { type: "string" },
     owner: { type: "string" },
     operator: { type: "string" },
     max: { type: "string", default: "100" },
@@ -76,7 +77,7 @@ async function status(vault: Hex) {
 
 const command = positionals[0];
 if (command === "status") {
-  await status(address(net.vault, target.variable("VAULT")));
+  await status(address(a.vault, "--vault (explicit tenant vault address)"));
 } else if (command === "deploy") {
   const artifactUrl = new URL("../../../contracts/evm/out/TilcaiVault.sol/TilcaiVault.json", import.meta.url);
   let artifact: { abi: Abi; bytecode: { object: Hex } };
@@ -98,9 +99,9 @@ if (command === "status") {
   if (receipt.status !== "success" || !receipt.contractAddress) throw new Error(`deployment reverted: ${hash}`);
   console.log("");
   await status(receipt.contractAddress);
-  console.log(`\nSet ${target.variable("VAULT")}=${receipt.contractAddress} and fund the vault by sending ${net.name} USDC (${net.usdc.address}) to that address.`);
+  console.log(`\nRegister ${receipt.contractAddress} for its tenant with npm run tenant -- vault:add; fund the vault by sending ${net.name} USDC (${net.usdc.address}) to that address.`);
 } else if (command === "withdraw") {
-  const vault = address(net.vault, target.variable("VAULT"));
+  const vault = address(a.vault, "--vault (explicit tenant vault address)");
   const { account, wallet } = signer();
   const to = address(a.to, "--to");
   if (!a.amount) throw new Error("--amount is required");
@@ -111,6 +112,6 @@ if (command === "status") {
   console.log(`Withdrew ${usdc(amount)} to ${to}: ${net.explorer}/tx/${hash}`);
   await status(vault);
 } else {
-  console.error("usage: npm run vault -- status | deploy [--owner --operator --max --daily] | withdraw --to 0x… --amount N  [--network fuji|monad-testnet]");
+  console.error("usage: npm run vault -- status | deploy [--owner --operator --max --daily] | withdraw --vault 0x… --to 0x… --amount N  [--network fuji|monad-testnet]");
   process.exit(64);
 }

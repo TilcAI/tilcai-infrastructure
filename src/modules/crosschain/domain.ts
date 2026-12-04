@@ -9,7 +9,7 @@ import type { EvmNetworkId, StellarNetworkId } from "../../config/networks.ts";
  * Crosschain USDC payment (CCTP V2): burn on the source chain, Circle attests,
  * the CctpForwarder mints on Stellar and forwards atomically to `payTo`.
  *
- * Detailed states are internal; the shared `PaymentState` (tilcai-shared-v1)
+ * Detailed states are internal; the shared `PaymentState` (tilcai-shared-v2)
  * is derived and every derived change is checked against the shared graph.
  */
 export const CROSSCHAIN_STATES = [
@@ -24,7 +24,7 @@ export const CROSSCHAIN_STATES = [
 export type CrosschainState = (typeof CROSSCHAIN_STATES)[number];
 
 const NEXT: Record<CrosschainState, readonly CrosschainState[]> = {
-  // FAILED only when a signed gasless authorization expired unused (shared graph: PREPARED → FAILED).
+  // FAILED only when a signed gasless authorization expired unused (shared graph: PENDING → FAILED).
   AWAITING_BURN: ["BURN_SUBMITTED", "FAILED"],
   BURN_SUBMITTED: ["BURN_CONFIRMED", "FAILED"],
   BURN_CONFIRMED: ["ATTESTED"],
@@ -44,12 +44,11 @@ export function canMove(from: CrosschainState, to: CrosschainState): boolean {
 /** Final states: nothing about the record may change any more (N-10). */
 export const isTerminal = (s: CrosschainState): boolean => s === "SETTLED" || s === "FAILED";
 
-/** Shared payment state. `uncertain` is sticky until a terminal state (shared graph has no UNCERTAIN → SENT). */
-export function paymentStateOf(state: CrosschainState, uncertain: boolean): PaymentState {
+/** Shared obligation status; detailed CCTP transport state is separate. */
+export function paymentStateOf(state: CrosschainState): PaymentState {
   if (state === "SETTLED") return "SETTLED";
   if (state === "FAILED") return "FAILED";
-  if (state === "AWAITING_BURN") return "PREPARED";
-  return uncertain ? "UNCERTAIN" : "SENT";
+  return "PENDING";
 }
 
 export function assertSharedTransition(from: PaymentState, to: PaymentState): void {

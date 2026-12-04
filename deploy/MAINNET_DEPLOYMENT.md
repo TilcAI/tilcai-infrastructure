@@ -215,6 +215,9 @@ para detectar divergencias.
 
 ## 5. Verificación de los despliegues en Avalanche
 
+El [procedimiento de INF-05](OPTIPAGOS_VAULT.md) cubre la preparación y verificación de un vault
+nuevo y exclusivo de Optipagos.
+
 El equipo reporta desplegados los cuatro contratos siguientes. Recuperar el acta de despliegue
 y comprobar cada dirección en Avalanche C-Chain (chain ID 43114), sin volver a desplegar:
 

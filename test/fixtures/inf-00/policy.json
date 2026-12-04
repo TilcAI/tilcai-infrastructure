@@ -1,0 +1,62 @@
+{
+  "schema": "tilcai-inf00-policy-v2",
+  "status": "ACCEPTED",
+  "approval": {
+    "by": "SaulChoque",
+    "at": "2026-12-03T03:50:48Z",
+    "source": "Aprobación explícita en esta sesión: ya acepte las fixtures, continua con el cierre de la issue",
+    "scope": "Contrato Core 0.3.0; no acredita despliegue ni habilita capacidades."
+  },
+  "coreVersion": "0.3.0",
+  "policy": {
+    "implemented": true,
+    "configured": false,
+    "verified": false,
+    "admissionEnabled": false,
+    "submissionEnabled": false,
+    "resubmissionEnabled": false,
+    "inspectionEnabled": false
+  },
+  "feePolicy": {
+    "kind": "CEIL_BPS",
+    "version": "fixture-only-v1",
+    "feeBps": 100
+  },
+  "feeVectors": [
+    {
+      "gross": "1",
+      "feeBps": 1,
+      "fee": "1"
+    },
+    {
+      "gross": "10001",
+      "feeBps": 1,
+      "fee": "2"
+    },
+    {
+      "gross": "10500000",
+      "feeBps": 100,
+      "fee": "105000"
+    },
+    {
+      "gross": "9007199254740993",
+      "feeBps": 1,
+      "fee": "900719925475"
+    },
+    {
+      "gross": "10500000",
+      "feeBps": 0,
+      "fee": "0"
+    }
+  ],
+  "productionFeeApproved": false,
+  "migrationsLatest": 15,
+  "roles": "Vault operator-only. Tenant ID comes from authentication. No tenant vault grants or sponsored quotas implemented.",
+  "instanceInspected": true,
+  "instanceInspectionEvidence": "https://github.com/Optus-development-team/tilcai-infrastructure/issues/1#issuecomment-7365080323",
+  "limits": {
+    "batch": 20,
+    "snapshotMs": 30000,
+    "leaseMs": 60000
+  }
+}

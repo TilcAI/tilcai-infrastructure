@@ -21,13 +21,19 @@ export interface DisbursedEvent {
   disbursementId: Hex;
   to: string;
   amount: bigint;
+  eventIndex: number;
 }
 
 /** `blockNumber` is the block (EVM) or the ledger (Stellar). */
 export type DisbursementInspection =
   | { kind: "not_found" }
-  | { kind: "reverted"; blockNumber: bigint }
-  | { kind: "mined"; blockNumber: bigint; confirmations: bigint; disbursed: DisbursedEvent[] };
+  | { kind: "reverted"; blockNumber: bigint; confirmations: bigint }
+  | {
+      kind: "mined";
+      blockNumber: bigint;
+      confirmations: bigint;
+      disbursed: DisbursedEvent[];
+    };
 
 /** What the service needs to know about a network's vault. Never signs: payouts go out through the submitter. */
 export interface VaultPort {
@@ -42,16 +48,32 @@ export interface VaultPort {
   /** The recipient as it is stored and compared. Throws `TypeError` (with a message for the caller) if it cannot be paid. */
   parseRecipient(to: string): string;
   /** Dry run as `sender`: says why the payout would fail, before any fee is spent. */
-  simulate(sender: string, id32: Hex, to: string, amount: bigint): Promise<{ ok: true } | { ok: false; reason: string }>;
+  simulate(
+    sender: string,
+    id32: Hex,
+    to: string,
+    amount: bigint,
+  ): Promise<{ ok: true } | { ok: false; reason: string }>;
   inspect(txHash: string): Promise<DisbursementInspection>;
   /**
    * Looks for the Disbursed event of an id from `fromBlock` on (bounded range). `txHash` and
    * `blockNumber` are null when the id is paid but the event is out of what the node retains.
    */
-  findDisbursed(id32: Hex, fromBlock: bigint): Promise<{ txHash: string | null; blockNumber: bigint | null; to: string; amount: bigint } | null>;
+  findDisbursed(
+    id32: Hex,
+    fromBlock: bigint,
+  ): Promise<{
+    txHash: string | null;
+    blockNumber: bigint | null;
+    to: string;
+    amount: bigint;
+  } | null>;
 }
 
-export type VaultSubmissionStatus = { state: "pending" } | { state: "confirmed"; txHash: string } | { state: "failed"; reason: string };
+export type VaultSubmissionStatus =
+  | { state: "pending" }
+  | { state: "confirmed"; txHash: string }
+  | { state: "failed"; reason: string };
 
 /** The relayer account that sends the payouts. It must be the vault's operator. */
 export interface VaultSubmitter {
@@ -66,5 +88,5 @@ export interface VaultSubmitter {
 export interface VaultNetwork {
   id: NetworkId;
   explorer: string;
-  usdc: { decimals: number };
+  usdc: { decimals: number; address?: string; sac?: string };
 }

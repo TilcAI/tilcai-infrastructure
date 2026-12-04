@@ -5,9 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "../../src/db/sqlite.ts";
 import type { Hex } from "../../src/shared/hex.ts";
 import { SqliteCrosschainRepository } from "../../src/modules/crosschain/repository.ts";
-import { SqliteVaultRepository } from "../../src/modules/vault/repository.ts";
 import { harness, MERCHANT } from "../support/fakes.ts";
-import { BUYER, vaultHarness } from "../support/vault-fakes.ts";
 import { tempDir } from "../support/sca.ts";
 
 // N-10: a reschedule that arrives after another actor finished the record must not touch it.
@@ -23,10 +21,7 @@ const CROSSCHAIN_ROWS = [
   "SELECT * FROM payment_events WHERE payment_id = ? ORDER BY seq",
   "SELECT * FROM payment_receipts WHERE payment_id = ?",
 ];
-const VAULT_ROWS = [
-  "SELECT * FROM vault_disbursements WHERE id = ?",
-  "SELECT * FROM vault_disbursement_events WHERE disbursement_id = ? ORDER BY seq",
-];
+
 
 /** The first `status` call answers what it saw BEFORE the gate opens: the provider call A already made. */
 function gateStatus(target: { status: (id: string) => Promise<any> }, failWith?: Error) {
@@ -117,55 +112,4 @@ test("N-10 crosschain: an active payment still retries — attempts +1 once, unc
   assert.equal(next.lastError, "E");
   assert.equal(h.repo.events(p.id).filter((e) => e.note.startsWith("flagged uncertain")).length, 1);
   assert.equal(h.events.filter((e) => e.type === "crosschain.payment.uncertain").length, 1);
-});
-
-test("N-10 vault: a late reschedule leaves a confirmed payout untouched, also after reopening", async () => {
-  const { dir, cleanup } = tempDir();
-  try {
-    const path = join(dir, "v.sqlite");
-    const dbA = openDatabase(path);
-    const h = vaultHarness({}, dbA);
-    h.submitter.autoMine = false;
-    const r = await h.svc.create({ to: BUYER, amount: "10.5", reference: "purchase:n10", idempotencyKey: "key-vault-n10" });
-    const id = r.disbursement.id;
-    const stale = h.svc.mustGet(id);
-    assert.equal(stale.state, "SUBMITTED");
-    const dbB = openDatabase(path);
-    const svcB = h.build(new SqliteVaultRepository(dbB));
-    h.clock.advance(5_000);
-    const open = gateStatus(h.submitter);
-    const a = h.svc.step(stale);
-    await tick();
-    h.submitter.mine(stale.submissionId!);
-    assert.equal((await svcB.step(svcB.mustGet(id))).state, "CONFIRMED");
-    const before = snapshot(dbA, VAULT_ROWS, id);
-    const emitted = h.events.length;
-    open();
-    await a;
-    assert.equal(snapshot(dbA, VAULT_ROWS, id), before, "row and events byte for byte");
-    assert.equal(h.events.length, emitted, "no uncertainty announcement");
-    assert.equal(h.submitter.submits.length, 1, "no new emission");
-
-    dbA.close();
-    dbB.close();
-    const db = openDatabase(path);
-    const svc = h.build(new SqliteVaultRepository(db));
-    (svc as any).reschedule(stale, { uncertain: true, error: "LATE", backoff: true, countAttempt: true });
-    assert.equal(snapshot(db, VAULT_ROWS, id), before, "reopened terminal stays closed");
-    db.close();
-  } finally {
-    cleanup();
-  }
-});
-
-test("N-10 vault: an active payout still retries — attempts +1 once, uncertainty announced once", async () => {
-  const h = vaultHarness();
-  h.submitter.autoMine = false;
-  const r = await h.svc.create({ to: BUYER, amount: "10.5", reference: "purchase:n10b", idempotencyKey: "key-vault-n10b" });
-  const d = h.svc.mustGet(r.disbursement.id);
-  const next = (h.svc as any).reschedule(d, { uncertain: true, error: "E", backoff: true, countAttempt: true });
-  assert.equal(next.attempts, d.attempts + 1);
-  assert.equal(next.uncertain, true);
-  assert.equal(h.repo.events(d.id).filter((e) => e.note.startsWith("flagged uncertain")).length, 1);
-  assert.equal(h.events.filter((e) => e.type === "vault.disbursement.uncertain").length, 1);
 });

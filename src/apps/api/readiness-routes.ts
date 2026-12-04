@@ -13,7 +13,6 @@ const send = (reply: FastifyReply, status: number, body: unknown) => reply.code(
 export function expectedRelayers(ctx: AppContext): ExpectedRelayer[] {
   return [
     ...ctx.nets.evm.map((n) => ({ for: n.id, id: ctx.runtime.evmRelayers[n.id] ?? "", network: n.relayerNetwork, networkType: "evm" as const })),
-    { for: ctx.nets.stellar.id, id: ctx.runtime.stellarRelayerId, network: ctx.nets.stellar.relayerNetwork, networkType: "stellar" },
   ];
 }
 
@@ -29,7 +28,6 @@ export function registerReadinessRoutes(app: FastifyInstance, ctx: AppContext, w
     relayer: ctx.relayer,
     relayerApiKeySet: Boolean(ctx.runtime.relayerApiKey),
     relayers: expectedRelayers(ctx),
-    mintSubmitter: { kind: ctx.env.STELLAR_MINT_SUBMITTER, localKeySet: Boolean(ctx.env.STELLAR_OPERATOR_SECRET) },
     ...(worker ? { worker } : {}),
     workerMaxSilenceMs: Math.max(10 * ctx.env.WORKER_POLL_MS, 120_000),
   };

@@ -17,7 +17,8 @@
     "sca:preflight": "tsx src/apps/cli/sca-preflight.ts",
     "mainnet:preflight": "tsx src/apps/cli/mainnet-preflight.ts",
     "mainnet:avalanche": "tsx src/apps/cli/mainnet-avalanche.ts",
-    "mainnet:stellar": "bash contracts/soroban/deploy-mainnet.sh",
+    "mainnet:optipagos-vault": "tsx src/apps/cli/mainnet-optipagos-vault.ts",
+    "mainnet:stellar": "tsx src/apps/cli/stellar.ts",
     "sca": "tsx src/apps/cli/sca.ts",
     "vault": "tsx src/apps/cli/vault.ts",
     "qr": "tsx src/apps/cli/qr.ts",
@@ -39,7 +40,7 @@
     "dotenv": "18.0.5",
     "fastify": "5.12.6",
     "qrcode-generator": "2.0.4",
-    "tilcai-core": "npm:@tilcai/core@0.1.0",
+    "tilcai-core": "npm:@tilcai/core@0.3.0",
     "viem": "2.57.2",
     "zod": "4.6.6"
   },

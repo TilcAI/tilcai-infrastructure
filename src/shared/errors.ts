@@ -1,7 +1,7 @@
 import { createContractError, type ContractError, type ErrorCode } from "tilcai-core/contracts";
 
 /**
- * Domain error carrying a public `tilcai-shared-v1` envelope. `detail` is for
+ * Domain error carrying a public `tilcai-shared-v2` envelope. `detail` is for
  * internal logs only and is never serialized to clients.
  */
 export class DomainError extends Error {

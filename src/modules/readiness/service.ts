@@ -54,7 +54,7 @@ export interface ReadinessDeps {
   relayer: Pick<RelayerClient, "health" | "listRelayers" | "getRelayer">;
   relayerApiKeySet: boolean;
   relayers: readonly ExpectedRelayer[];
-  mintSubmitter: { kind: "relayer" | "local"; localKeySet: boolean };
+  mintSubmitter?: { kind: "relayer" | "local"; localKeySet: boolean };
   /** The worker of this process. Absent when it runs in another one (the `api` role). */
   worker?: () => WorkerState;
   /** A worker silent for longer than this is stuck. */
@@ -119,8 +119,8 @@ export async function checkReadiness(deps: ReadinessDeps, mode: ReadinessMode): 
     }
 
     const m = deps.mintSubmitter;
-    if (m.kind === "relayer") add("stellar.mintSubmitter", true, true, "relayer");
-    else add("stellar.mintSubmitter", true, m.localKeySet, m.localKeySet ? "local key" : "STELLAR_MINT_SUBMITTER=local without STELLAR_OPERATOR_SECRET");
+    if (m?.kind === "relayer") add("stellar.mintSubmitter", true, true, "relayer");
+    else if (m) add("stellar.mintSubmitter", true, m.localKeySet, m.localKeySet ? "local key" : "STELLAR_MINT_SUBMITTER=local without STELLAR_OPERATOR_SECRET");
   }
 
   if (deps.worker) {

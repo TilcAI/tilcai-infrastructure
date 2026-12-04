@@ -119,12 +119,12 @@ export class SorobanVault implements VaultPort {
   async inspect(txHash: string): Promise<DisbursementInspection> {
     const got = await this.reader.getTransaction(txHash);
     if (got.status === rpc.Api.GetTransactionStatus.NOT_FOUND) return { kind: "not_found" };
-    if (got.status === rpc.Api.GetTransactionStatus.FAILED) return { kind: "reverted", blockNumber: BigInt(got.ledger) };
     const head = BigInt(await this.reader.latestLedger());
+    if (got.status === rpc.Api.GetTransactionStatus.FAILED) return { kind: "reverted", blockNumber: BigInt(got.ledger), confirmations: head - BigInt(got.ledger) + 1n };
     const disbursed: DisbursedEvent[] = [];
-    for (const event of got.events.contractEventsXdr.flat()) {
+    for (const [eventIndex, event] of got.events.contractEventsXdr.flat().entries()) {
       const parsed = this.parseDisbursed(event);
-      if (parsed) disbursed.push(parsed);
+      if (parsed) disbursed.push({ ...parsed, eventIndex });
     }
     return { kind: "mined", blockNumber: BigInt(got.ledger), confirmations: head - BigInt(got.ledger) + 1n, disbursed };
   }
@@ -156,7 +156,7 @@ export class SorobanVault implements VaultPort {
     return { txHash: null, blockNumber: null, to: payout.to, amount: payout.amount };
   }
 
-  private parseDisbursed(event: xdr.ContractEvent): DisbursedEvent | null {
+  private parseDisbursed(event: xdr.ContractEvent): Omit<DisbursedEvent, "eventIndex"> | null {
     try {
       if (event.contractId === null || event.contractId === undefined) return null;
       if (Address.fromScAddress(xdr.ScAddress.scAddressTypeContract(event.contractId)).toString() !== this.vault) return null;

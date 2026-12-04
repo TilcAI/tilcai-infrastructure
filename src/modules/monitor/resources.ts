@@ -200,7 +200,7 @@ export class ResourceMonitor {
       sizeBytes: inMemory ? null : size(this.d.databasePath),
       walBytes: inMemory ? null : size(`${this.d.databasePath}-wal`),
       crosschainPayments: byState("crosschain_payments", "state"),
-      vaultDisbursements: byState("vault_disbursements", "state"),
+      vaultDisbursements: byState("vault_payments", "json_extract(body,'$.status')"),
       qrCodes: byState("qr_mock_codes", "status"),
       qrCallbacksPending: one("SELECT COUNT(*) AS n FROM qr_mock_payments WHERE callback_state = 'PENDING'"),
       monitorEvents: one("SELECT COUNT(*) AS n FROM monitor_events"),
@@ -250,7 +250,7 @@ export class ResourceMonitor {
 
 async function readVault(service: VaultDisbursementService, decimals: number): Promise<{ status: VaultView | null; error?: string }> {
   try {
-    const s = await withTimeout(service.status());
+    const s = await withTimeout(service.inspectStatus());
     const usdc = (atomic: bigint) => atomicToDecimal(atomic, decimals);
     return {
       status: {

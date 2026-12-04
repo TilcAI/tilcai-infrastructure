@@ -29,7 +29,7 @@ jobs:
           scope: "@tilcai"
       - run: npm ci --ignore-scripts
         env:
-          NODE_AUTH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.TILCAI_PACKAGES_READ_TOKEN || github.token }}
         working-directory: tilcai-infrastructure
       - run: npm run lint && npm run typecheck && npm test && git diff --check
         working-directory: tilcai-infrastructure
@@ -41,13 +41,13 @@ jobs:
     if: github.event_name != 'pull_request'
     timeout-minutes: 20
     runs-on: ubuntu-latest
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
           path: tilcai-infrastructure
       - name: Build API image
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.TILCAI_PACKAGES_READ_TOKEN || github.token }}
         run: |
           set -euo pipefail
           npmrc=$(mktemp)

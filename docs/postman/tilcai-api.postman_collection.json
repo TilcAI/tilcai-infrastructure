@@ -87,6 +87,14 @@
     {
       "key": "tenantKey",
       "value": ""
+    },
+    {
+      "key": "vaultIdempotencyKey",
+      "value": "vault-postman-example-001"
+    },
+    {
+      "key": "vaultExternalRef",
+      "value": "purchase-postman-example-001"
     }
   ],
   "item": [
@@ -855,7 +863,7 @@
               },
               {
                 "key": "Idempotency-Key",
-                "value": "{{$guid}}",
+                "value": "{{vaultIdempotencyKey}}",
                 "description": "Obligatorio: repetir la misma llave devuelve el mismo recurso (200 en vez de 201)."
               }
             ],
@@ -872,13 +880,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"network\": \"eip155:43113\",\n  \"to\": \"{{payerAddress}}\",\n  \"amount\": \"0.10\",\n  \"reference\": \"compra-{{$timestamp}}\"\n}",
+              "raw": "{\n  \"schema\": \"tilcai-payments-v2\",\n  \"vaultId\": \"vault_eip155_43113_usdc\",\n  \"asset\": {\n    \"family\": \"evm\",\n    \"network\": \"eip155:43113\",\n    \"contract\": \"0x5425890298aed601595a70AB815c96711a31Bc65\",\n    \"decimals\": 6\n  },\n  \"to\": \"{{payerAddress}}\",\n  \"amountAtomic\": \"100000\",\n  \"externalRef\": \"{{vaultExternalRef}}\",\n  \"idempotencyKey\": \"{{vaultIdempotencyKey}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Core 0.3.0: admisión durable sin envío. Mantener vaultId/activo del registro y la misma clave para replay."
           },
           "event": [
             {
@@ -910,6 +919,26 @@
                 "vault",
                 "disbursements",
                 "{{disbursementId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Inspeccionar sin enviar",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/vault/disbursements/{{disbursementId}}/inspect",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vault",
+                "disbursements",
+                "{{disbursementId}}",
+                "inspect"
               ]
             }
           }

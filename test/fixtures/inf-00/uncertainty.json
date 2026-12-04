@@ -1,0 +1,61 @@
+{
+  "schema": "tilcai-inf00-attempts-v2",
+  "status": "ACCEPTED",
+  "approval": {
+    "by": "SaulChoque",
+    "at": "2026-12-03T03:50:48Z",
+    "source": "Aprobación explícita en esta sesión: ya acepte las fixtures, continua con el cierre de la issue",
+    "scope": "Contrato Core 0.3.0; no acredita despliegue ni habilita capacidades."
+  },
+  "obligationTransitions": {
+    "PENDING": [
+      "SETTLED",
+      "FAILED"
+    ],
+    "SETTLED": [],
+    "FAILED": []
+  },
+  "attemptTransitions": {
+    "DISPATCHING": [
+      "ACCEPTED",
+      "UNKNOWN",
+      "REJECTED",
+      "CONFIRMED"
+    ],
+    "ACCEPTED": [
+      "UNKNOWN",
+      "REJECTED",
+      "REVERTED",
+      "CONFIRMED"
+    ],
+    "UNKNOWN": [
+      "ACCEPTED",
+      "REJECTED",
+      "REVERTED",
+      "CONFIRMED"
+    ],
+    "REJECTED": [],
+    "REVERTED": [],
+    "CONFIRMED": []
+  },
+  "unresolved": [
+    "DISPATCHING",
+    "ACCEPTED",
+    "UNKNOWN"
+  ],
+  "forbidden": [
+    {
+      "from": "UNKNOWN",
+      "to": "DISPATCHING"
+    },
+    {
+      "from": "REJECTED",
+      "to": "ACCEPTED"
+    },
+    {
+      "from": "CONFIRMED",
+      "to": "UNKNOWN"
+    }
+  ],
+  "recovery": "Un resultado UNKNOWN requiere evidencia; ningún timeout autoriza reenvío. DISPATCHING abandonado pasa a UNKNOWN tras vencer lease."
+}

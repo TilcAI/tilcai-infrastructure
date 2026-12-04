@@ -85,9 +85,9 @@ test("readiness: a sound testnet relayer is ready, without credentials and with 
   assert.equal(r.body.mode, "transactional");
   assert.deepEqual(
     r.body.checks.map((c) => c.name),
-    ["database", "relayer.reachable", "relayer.auth", "relayer.eip155:43113", "relayer.eip155:10143", "relayer.stellar:testnet", "stellar.mintSubmitter"],
+    ["database", "relayer.reachable", "relayer.auth", "relayer.eip155:43113", "relayer.eip155:10143"],
   );
-  assert.match(r.body.checks.find((c) => c.name === "relayer.stellar:testnet")!.detail!, /^stellar-example: testnet, signer GA5ZSE…KZVN$/);
+  assert.ok(r.body.checks.every((c) => !c.name.includes("stellar")));
   await t.close();
 });
 
@@ -98,7 +98,7 @@ test("readiness: a relayer outage fails /ready but never /health, so the platfor
   assert.equal(live.body.ok, true);
   const r = await t.get("/ready");
   assert.equal(r.status, 503);
-  assert.deepEqual(failed(r.body).map((f) => f.split(":")[0]), ["relayer.reachable", "relayer.auth", "relayer.eip155", "relayer.eip155", "relayer.stellar"]);
+  assert.deepEqual(failed(r.body).map((f) => f.split(":")[0]), ["relayer.reachable", "relayer.auth", "relayer.eip155", "relayer.eip155"]);
   await t.close();
 });
 
@@ -119,7 +119,6 @@ test("readiness: a rejected relayer key, a missing relayer key and a relayer tha
 test("readiness: every relayer must exist, on its network and type, unpaused and with a signer", async () => {
   const cases: Array<[Listed, string, string]> = [
     [TESTNET.filter((r) => r.id !== "monad-testnet-relayer"), "relayer.eip155:10143", "monad-testnet-relayer: not found on this relayer"],
-    [[...TESTNET.slice(0, 2), stellar("stellar-example", "mainnet")], "relayer.stellar:testnet", "stellar-example: network mainnet, expected testnet"],
     [[evm("avalanche-fuji-relayer", "avalanche-fuji-testnet", { network_type: "stellar" }), ...TESTNET.slice(1)], "relayer.eip155:43113", "avalanche-fuji-relayer: type stellar, expected evm"],
     [[evm("avalanche-fuji-relayer", "avalanche-fuji-testnet", { paused: true }), ...TESTNET.slice(1)], "relayer.eip155:43113", "avalanche-fuji-relayer: paused"],
     [[evm("avalanche-fuji-relayer", "avalanche-fuji-testnet", { address: "" }), ...TESTNET.slice(1)], "relayer.eip155:43113", "avalanche-fuji-relayer: no signer address"],
@@ -144,9 +143,9 @@ test("readiness: an empty relayer id is not ready", async () => {
   await t.close();
 });
 
-test("readiness: a local mint submitter needs its key", async () => {
+test("readiness: beta ignores the retired Stellar mint submitter", async () => {
   const t = api(fakeRelayer().relayer, { STELLAR_MINT_SUBMITTER: "local" });
-  assert.deepEqual(failed((await t.get("/ready")).body), ["stellar.mintSubmitter: STELLAR_MINT_SUBMITTER=local without STELLAR_OPERATOR_SECRET"]);
+  assert.deepEqual(failed((await t.get("/ready")).body), []);
   await t.close();
 });
 
@@ -165,7 +164,7 @@ test("readiness: before enabling mainnet transactions, ?mode=transactional fails
   const shared = api(fakeRelayer({ list: TESTNET }).relayer, mainnetEnv());
   const r = await shared.get("/ready?mode=transactional");
   assert.equal(r.status, 503);
-  assert.deepEqual(failed(r.body), ["relayer.eip155:43114: avalanche-mainnet-relayer: not found on this relayer", "relayer.stellar:pubnet: stellar-mainnet-relayer: not found on this relayer"]);
+  assert.deepEqual(failed(r.body), ["relayer.eip155:43114: avalanche-mainnet-relayer: not found on this relayer"]);
   assert.equal((await shared.get("/ready")).status, 200, "the read-only process itself stays ready");
   await shared.close();
 
@@ -173,7 +172,6 @@ test("readiness: before enabling mainnet transactions, ?mode=transactional fails
   const misnamed = api(fakeRelayer({ list: [evm("avalanche-mainnet-relayer", "avalanche-fuji-testnet"), stellar("stellar-mainnet-relayer", "testnet")] }).relayer, mainnetEnv());
   assert.deepEqual(failed((await misnamed.get("/ready?mode=transactional")).body), [
     "relayer.eip155:43114: avalanche-mainnet-relayer: network avalanche-fuji-testnet, expected avalanche-c-chain",
-    "relayer.stellar:pubnet: stellar-mainnet-relayer: network testnet, expected mainnet",
   ]);
   await misnamed.close();
 

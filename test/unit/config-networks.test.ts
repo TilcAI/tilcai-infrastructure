@@ -125,7 +125,7 @@ test("mainnet starts with the router alone: accounts, vaults, x402 and webhooks 
   assert.equal(activeConfig(env).x402PluginId, "");
   assert.equal(activeConfig(env).transactionsEnabled, true);
 
-  assert.throws(() => loadEnv(minimalMainnet({ CCTP_ROUTER_AVALANCHE_MAINNET: "" })), /CCTP_ROUTER_AVALANCHE_MAINNET/, "the router is not optional");
+  assert.doesNotThrow(() => loadEnv(minimalMainnet({ CCTP_ROUTER_AVALANCHE_MAINNET: "", RELAYER_STELLAR_MAINNET_ID: "", STELLAR_SIMULATION_SOURCE_MAINNET: "", RPC_STELLAR_MAINNET: "", HORIZON_STELLAR_MAINNET: "" })), "beta does not require CCTP or Stellar configuration");
   assert.throws(() => loadEnv(minimalMainnet({ ACCOUNT_FACTORY_AVALANCHE_MAINNET: EVM_FACTORY })), /ERC4337_ENTRYPOINT_AVALANCHE_MAINNET/, "accounts need a verified EntryPoint");
   assert.throws(() => loadEnv(minimalMainnet({ CCTP_ROUTER_V2_AVALANCHE_MAINNET: EVM_ROUTER_V2 })), /ACCOUNT_FACTORY_AVALANCHE_MAINNET/, "router v2 is only for smart accounts");
   assert.throws(() => loadEnv(minimalMainnet({ VAULT_AVALANCHE_MAINNET: EVM_ROUTER })), /CCTP_ROUTER_AVALANCHE_MAINNET/, "two contracts never share an address");

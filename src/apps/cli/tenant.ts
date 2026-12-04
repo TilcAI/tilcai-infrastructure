@@ -9,9 +9,10 @@ import { activeConfig, loadEnv } from "../../config/env.ts";
 import { openDatabase } from "../../db/sqlite.ts";
 import { runTenantCli } from "../../modules/tenants/admin-cli.ts";
 import { SqliteTenantRegistry } from "../../modules/tenants/registry.ts";
+import { SqliteBusinessVaultAdmin } from "../../modules/tenants/business-vaults.ts";
 
 const env = loadEnv();
 const db = openDatabase(activeConfig(env).databasePath);
-const code = await runTenantCli(new SqliteTenantRegistry(db, undefined, env.TILCAI_ENV), process.argv.slice(2), (line) => console.log(line));
+const code = await runTenantCli(new SqliteTenantRegistry(db, undefined, env.TILCAI_ENV), process.argv.slice(2), (line) => console.log(line), new SqliteBusinessVaultAdmin(db));
 db.close();
 process.exit(code);

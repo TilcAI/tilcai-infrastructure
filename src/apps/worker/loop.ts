@@ -13,7 +13,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * Both stop on signal. `state` is the reconciliation loop's, for `/ready`.
  */
 export function startWorker(ctx: AppContext): { stop(): Promise<void>; state(): WorkerState } {
-  const reconcile = loop(ctx, "worker", ctx.env.WORKER_POLL_MS, [() => ctx.crosschain.processDue(), ...Object.values(ctx.vaults).map((v) => () => v.processDue()), () => ctx.accountService?.processDue()]);
+  const reconcile = loop(ctx, "worker", ctx.env.WORKER_POLL_MS, [() => ctx.vaultRouter?.processDue(), () => ctx.indexer?.processDue(), () => ctx.accountService?.processDue()]);
 
   let lastSnapshotAt = 0;
   let lastPruneAt = Date.now();

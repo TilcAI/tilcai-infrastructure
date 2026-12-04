@@ -7,7 +7,8 @@ import { sameHex, type Hex } from "../../src/shared/hex.ts";
 import { silentLogger } from "../../src/shared/log.ts";
 import { SubmissionRejected, type EvmSubmissionStatus } from "../../src/modules/crosschain/ports.ts";
 import { VAULT_ABI } from "../../src/modules/vault/adapters/evm.ts";
-import { isTerminal } from "../../src/modules/vault/domain.ts";
+import { parseVaultDisburseInput } from "tilcai-core/vault";
+import type { Capability } from "tilcai-core/payments";
 import type { DisbursementInspection, VaultPort, VaultStatus, VaultSubmitter } from "../../src/modules/vault/ports.ts";
 import { SqliteVaultRepository } from "../../src/modules/vault/repository.ts";
 import { VaultDisbursementService } from "../../src/modules/vault/service.ts";
@@ -34,16 +35,18 @@ export class FakeVault implements VaultPort {
   /** False = the Disbursed event cannot be located (out of the searched range). */
   eventsVisible = true;
   private counter = 0;
+  /** A second physical vault on the same network (rotation, multi-vault tests) only needs another address. */
+  constructor(private readonly addr: Hex = VAULT) {}
 
   address() {
-    return VAULT;
+    return this.addr;
   }
   async blockNumber() {
     return this.head;
   }
   async status(): Promise<VaultStatus> {
     return {
-      address: VAULT,
+      address: this.addr,
       owner: OWNER,
       operator: this.operator,
       paused: this.paused,
@@ -57,7 +60,7 @@ export class FakeVault implements VaultPort {
     return this.paid.get(id32)?.amount ?? 0n;
   }
   parseRecipient(to: string): Hex {
-    if (!/^0x[0-9a-fA-F]{40}$/.test(to) || sameHex(to, `0x${"00".repeat(20)}`) || sameHex(to, VAULT)) throw new TypeError("to must be an EVM address other than the vault");
+    if (!/^0x[0-9a-fA-F]{40}$/.test(to) || sameHex(to, `0x${"00".repeat(20)}`) || sameHex(to, this.addr)) throw new TypeError("to must be an EVM address other than the vault");
     return to.toLowerCase() as Hex;
   }
   encodeDisburse(id32: Hex, to: string, amount: bigint) {
@@ -82,13 +85,13 @@ export class FakeVault implements VaultPort {
     const txHash = `0x${(++this.counter).toString(16).padStart(64, "d")}` as Hex;
     const blockNumber = ++this.head;
     if (this.revertReason(sender, id32, BigInt(amount))) {
-      this.txs.set(txHash, { kind: "reverted", blockNumber });
+      this.txs.set(txHash, { kind: "reverted", blockNumber, confirmations: 3n });
       return txHash;
     }
     this.balance -= BigInt(amount);
     this.spentToday += BigInt(amount);
     this.paid.set(id32, { to, amount: BigInt(amount), txHash, blockNumber });
-    this.txs.set(txHash, { kind: "mined", blockNumber, confirmations: 3n, disbursed: [{ disbursementId: id32, to, amount: BigInt(amount) }] });
+    this.txs.set(txHash, { kind: "mined", blockNumber, confirmations: 3n, disbursed: [{ disbursementId: id32, to, amount: BigInt(amount), eventIndex: 0 }] });
     return txHash;
   }
   async inspect(txHash: Hex): Promise<DisbursementInspection> {
@@ -139,7 +142,7 @@ export class FakeVaultSubmitter implements VaultSubmitter {
   }
 }
 
-export function vaultHarness(options: { maxAttempts?: number } = {}, db: DatabaseSync = openDatabase(":memory:")) {
+export function vaultHarness(options: { maxAttempts?: number; policy?: Capability; leaseMs?: number } = {}, db: DatabaseSync = openDatabase(":memory:")) {
   const clock = new FakeClock();
   const repo = new SqliteVaultRepository(db);
   const vault = new FakeVault();
@@ -152,6 +155,7 @@ export function vaultHarness(options: { maxAttempts?: number } = {}, db: Databas
     vault,
     submitter,
     network: nets.avalancheFuji,
+    policy: options.policy ?? ENABLED_VAULT_POLICY,
     clock,
     log: silentLogger,
     events: { emit: (e) => void events.push(e) },
@@ -162,8 +166,8 @@ export function vaultHarness(options: { maxAttempts?: number } = {}, db: Databas
   const drive = async (id: string, steps = 12) => {
     for (let i = 0; i < steps; i++) {
       const d = svc.mustGet(id);
-      if (isTerminal(d.state)) return d;
-      clock.advance(Math.max(0, Date.parse(d.nextCheckAt) - clock.t) + 1);
+      if (d.status !== "PENDING") return d;
+      clock.advance(Math.max(0, Date.parse(repo.work(d.id).nextCheckAt) - clock.t) + 1);
       await svc.step(svc.mustGet(id));
     }
     return svc.mustGet(id);
@@ -173,3 +177,12 @@ export function vaultHarness(options: { maxAttempts?: number } = {}, db: Databas
 
 /** Decodes real `disburse` calldata (used to check the production encoder). */
 export const decodeDisburse = (data: Hex) => decodeFunctionData({ abi: VAULT_ABI, data }).args as readonly [Hex, Hex, bigint];
+
+export const ENABLED_VAULT_POLICY: Capability = { implemented: true, configured: true, verified: true,
+  admissionEnabled: true, submissionEnabled: true, resubmissionEnabled: true, inspectionEnabled: true };
+export const TENANT = "tenant_operator";
+export const vaultRequest = (overrides: Record<string, unknown> = {}) => parseVaultDisburseInput({
+  schema: "tilcai-payments-v2", vaultId: "vault_eip155_43113_usdc",
+  asset: { family: "evm", network: "eip155:43113", contract: nets.avalancheFuji.usdc.address, decimals: 6 },
+  to: BUYER, amountAtomic: "10500000", externalRef: "purchase:1", idempotencyKey: "key-vault-0001", ...overrides,
+});

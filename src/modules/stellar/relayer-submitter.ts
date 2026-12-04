@@ -40,7 +40,7 @@ export class RelayerStellarSubmitter implements StellarInvoker {
   async invoke(contract: string, fn: string, args: ScValJson[], auth: "none" | "source_account" = "none"): Promise<{ submissionId: string }> {
     const op: InvokeContractOp = { type: "invoke_contract", contract_address: contract, function_name: fn, args, auth: { type: auth } };
     const tx = await this.client.sendStellarTransaction(this.relayerId, { network: this.net.id.split(":")[1]!, operations: [op] }).catch((e: unknown) => {
-      if (e instanceof RelayerHttpError && e.status >= 400 && e.status < 500) throw new SubmissionRejected(`relayer ${e.status}: ${e.body}`);
+      if (e instanceof RelayerHttpError && [400, 401, 403, 404, 422].includes(e.status)) throw new SubmissionRejected(`relayer ${e.status}: ${e.body}`);
       throw e;
     });
     return { submissionId: tx.id };

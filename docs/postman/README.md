@@ -59,3 +59,5 @@ solo fuera de mainnet (en mainnet responde 400); sin él, se usa la cadena con f
 - Verificado el 2026-10-15 contra una instancia local por IP LAN con clave: `/health`, `/v1/routes`,
   `/v1/qr/providers`, `POST /v1/qr` (QR de Baneco emitido), `/v1/monitor/events`, y la validación
   de `/v1/crosschain/quotes`.
+
+Vault usa exclusivamente Core 0.3.0 (`tilcai-payments-v2`): cantidades atómicas, activo explícito y clave idéntica en cabecera/cuerpo. Conservar `vaultIdempotencyKey` y `vaultExternalRef` para replay; cambiarlos solo al crear otra compra. Crear devuelve 201 sin enviar; inspeccionar nunca envía. Las cuatro flags están apagadas por defecto.

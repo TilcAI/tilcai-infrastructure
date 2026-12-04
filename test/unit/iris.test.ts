@@ -147,17 +147,17 @@ test("H-13: fee timeout rejects the quote before SQLite persistence", async () =
   assert.equal((h.db.prepare("SELECT COUNT(*) AS n FROM route_quotes").get() as { n: number }).n, 0);
 });
 
-test("H-13: worker stop finishes after an Iris deadline during reconciliation", async () => {
+test("beta worker does not execute archived Stellar/CCTP obligations", async () => {
   const h = harness();
   const quote = await h.svc.quote(quoteInput);
   const payment = (await h.svc.createPayment({ quoteId: quote.id, mode: "dev_signer", idempotencyKey: "iris-worker" })).payment;
   await h.svc.step(h.svc.mustGet(payment.id));
-  let started!: () => void;
-  const entered = new Promise<void>((resolve) => (started = resolve));
+  let entered = false;
   const state: { signal?: AbortSignal } = {};
   const hung = new IrisClient("https://iris.invalid", async (_input, init) => {
     state.signal = init?.signal ?? undefined;
-    return abortingFetch(started)(_input, init);
+    entered = true;
+    return abortingFetch()(_input, init);
   }, 30);
   h.iris.lookup = (domain, hash) => hung.lookup(domain, hash);
   const ctx = {
@@ -176,11 +176,12 @@ test("H-13: worker stop finishes after an Iris deadline during reconciliation", 
     },
   } as unknown as AppContext;
   const worker = startWorker(ctx);
-  await entered;
+  await new Promise((resolve) => setTimeout(resolve, 20));
   const start = Date.now();
   await worker.stop();
   assert.ok(Date.now() - start < 1000);
-  assert.equal(state.signal?.aborted, true);
+  assert.equal(entered, false);
+  assert.equal(state.signal, undefined);
   assert.equal(h.svc.mustGet(payment.id).state, "BURN_CONFIRMED");
   assert.equal(h.submitter.submits.length, 0);
 });

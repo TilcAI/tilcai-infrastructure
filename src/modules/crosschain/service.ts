@@ -650,7 +650,7 @@ export class CrosschainPaymentService {
     const source = this.legOf(q.sourceNetwork).network;
     return {
       payment: p,
-      paymentState: paymentStateOf(p.state, p.uncertain),
+      paymentState: paymentStateOf(p.state),
       quote: q,
       links: {
         burn: p.burnTxHash ? `${source.explorer}/tx/${p.burnTxHash}` : null,
@@ -714,7 +714,7 @@ export class CrosschainPaymentService {
   ): CrosschainPayment {
     if (!canMove(p.state, to)) throw new DomainError("INVALID_STATE_TRANSITION", `${p.state} → ${to}`);
     const uncertain = to === "SETTLED" || to === "FAILED" ? false : (patch.uncertain ?? p.uncertain);
-    assertSharedTransition(paymentStateOf(p.state, p.uncertain), paymentStateOf(to, uncertain));
+    assertSharedTransition(paymentStateOf(p.state), paymentStateOf(to));
     const now = iso(this.d.clock.now());
     const next: CrosschainPayment = {
       ...p,
@@ -754,7 +754,7 @@ export class CrosschainPaymentService {
         paymentId: p.id,
         from,
         to: p.state,
-        paymentState: paymentStateOf(p.state, p.uncertain),
+        paymentState: paymentStateOf(p.state),
         note,
         mode: p.mode,
         orderId: p.orderId,
@@ -792,7 +792,6 @@ export class CrosschainPaymentService {
       updatedAt: fresh.updatedAt,
     };
     if (becameUncertain) {
-      assertSharedTransition(paymentStateOf(fresh.state, false), paymentStateOf(fresh.state, true));
       this.d.log.warn("payment flagged uncertain", { paymentId: p.id, state: p.state, error: o.error });
       this.d.events?.emit({
         type: "crosschain.payment.uncertain",

@@ -1,0 +1,448 @@
+{
+  "schema": "tilcai-inf00-disbursements-v2",
+  "status": "ACCEPTED",
+  "approval": {
+    "by": "SaulChoque",
+    "at": "2026-12-03T03:50:48Z",
+    "source": "Aprobación explícita en esta sesión: ya acepte las fixtures, continua con el cierre de la issue",
+    "scope": "Contrato Core 0.3.0; no acredita despliegue ni habilita capacidades."
+  },
+  "note": "Synthetic Core snapshots; no instance or bank verification.",
+  "valid": {
+    "pending": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "PENDING",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [],
+      "evidence": null,
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 0
+    },
+    "dispatching": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "PENDING",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "DISPATCHING",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": null,
+          "closure": null
+        }
+      ],
+      "evidence": null,
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 1
+    },
+    "accepted": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "PENDING",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "ACCEPTED",
+          "submissionId": "provider-1",
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": null,
+          "closure": null
+        }
+      ],
+      "evidence": null,
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 2
+    },
+    "unknown": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "PENDING",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "UNKNOWN",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": "RELAYER_TIMEOUT",
+          "closure": null
+        }
+      ],
+      "evidence": null,
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 2
+    },
+    "rejected": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "PENDING",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "REJECTED",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": "SUBMISSION_REJECTED",
+          "closure": {
+            "kind": "REJECTED_BY_PROVIDER",
+            "reference": "trusted-preacceptance-rejection",
+            "observedAt": "2026-12-02T00:00:00.000Z"
+          }
+        }
+      ],
+      "evidence": null,
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 2
+    },
+    "retry": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "PENDING",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "REJECTED",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": "SUBMISSION_REJECTED",
+          "closure": {
+            "kind": "REJECTED_BY_PROVIDER",
+            "reference": "trusted-preacceptance-rejection",
+            "observedAt": "2026-12-02T00:00:00.000Z"
+          }
+        },
+        {
+          "id": "attempt-2",
+          "state": "DISPATCHING",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": null,
+          "closure": null
+        }
+      ],
+      "evidence": null,
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 3
+    },
+    "failed": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "FAILED",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "HELD",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "REJECTED",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": "SUBMISSION_REJECTED",
+          "closure": {
+            "kind": "REJECTED_BY_PROVIDER",
+            "reference": "trusted-preacceptance-rejection",
+            "observedAt": "2026-12-02T00:00:00.000Z"
+          }
+        }
+      ],
+      "evidence": null,
+      "failureCode": "EXECUTION_EXHAUSTED",
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 3
+    },
+    "released": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "FAILED",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "RELEASED",
+        "release": {
+          "reason": "REFUND_CONFIRMED",
+          "reference": "trusted-refund-fixture",
+          "at": "2026-12-02T00:00:00.000Z"
+        }
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "REJECTED",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": "SUBMISSION_REJECTED",
+          "closure": {
+            "kind": "REJECTED_BY_PROVIDER",
+            "reference": "trusted-preacceptance-rejection",
+            "observedAt": "2026-12-02T00:00:00.000Z"
+          }
+        }
+      ],
+      "evidence": null,
+      "failureCode": "EXECUTION_EXHAUSTED",
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 4
+    },
+    "settled": {
+      "schema": "tilcai-payments-v2",
+      "id": "vault_disbursement_fixture",
+      "tenantId": "tenant_fixture",
+      "vault": {
+        "vaultId": "vault_eip155_43113_usdc",
+        "version": 1,
+        "environment": "testnet",
+        "asset": {
+          "family": "evm",
+          "network": "eip155:43113",
+          "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "decimals": 6
+        },
+        "address": "0x00000000000000000000000000000000000000fa"
+      },
+      "to": "0x00000000000000000000000000000000000000b1",
+      "amountAtomic": "10500000",
+      "externalRef": "fixture-purchase",
+      "idempotencyKey": "fixture-key",
+      "status": "SETTLED",
+      "reservation": {
+        "id": "vault_reservation_fixture",
+        "amountAtomic": "10500000",
+        "state": "CONSUMED",
+        "release": null
+      },
+      "attempts": [
+        {
+          "id": "attempt-1",
+          "state": "CONFIRMED",
+          "submissionId": null,
+          "createdAt": "2026-12-02T00:00:00.000Z",
+          "updatedAt": "2026-12-02T00:00:00.000Z",
+          "failureCode": null,
+          "closure": null
+        }
+      ],
+      "evidence": {
+        "terms": {
+          "paymentId": "vault_disbursement_fixture",
+          "tenantId": "tenant_fixture",
+          "environment": "testnet",
+          "asset": {
+            "family": "evm",
+            "network": "eip155:43113",
+            "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+            "decimals": 6
+          },
+          "from": "0x00000000000000000000000000000000000000fa",
+          "to": "0x00000000000000000000000000000000000000b1",
+          "amountAtomic": "10500000"
+        },
+        "transactionId": "0xabababababababababababababababababababababababababababababababab",
+        "position": "12345",
+        "eventIndex": 2,
+        "finalized": true,
+        "observedAt": "2026-12-02T00:00:00.000Z"
+      },
+      "failureCode": null,
+      "createdAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z",
+      "revision": 3
+    }
+  }
+}

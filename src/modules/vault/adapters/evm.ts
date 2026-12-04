@@ -116,14 +116,14 @@ export class ViemVault implements VaultPort {
       throw e;
     });
     if (!rcpt) return { kind: "not_found" };
-    if (rcpt.status !== "success") return { kind: "reverted", blockNumber: rcpt.blockNumber };
     const head = await this.pub.getBlockNumber();
+    if (rcpt.status !== "success") return { kind: "reverted", blockNumber: rcpt.blockNumber, confirmations: head - rcpt.blockNumber + 1n };
     const disbursed: DisbursedEvent[] = [];
     for (const log of rcpt.logs) {
       if (!sameHex(log.address, this.vault)) continue;
       try {
         const ev = decodeEventLog({ abi: VAULT_ABI, data: log.data, topics: log.topics });
-        if (ev.eventName === "Disbursed") disbursed.push({ ...ev.args });
+        if (ev.eventName === "Disbursed") disbursed.push({ ...ev.args, eventIndex: log.logIndex });
       } catch {
         // another event of the vault
       }

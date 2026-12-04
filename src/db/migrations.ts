@@ -471,4 +471,199 @@ CREATE TABLE solana_issuances (
 );
 `,
   },
+  {
+    id: 12,
+    sql: `
+CREATE TABLE vault_payments (
+  id TEXT PRIMARY KEY, namespace TEXT NOT NULL UNIQUE,
+  tenant TEXT NOT NULL, environment TEXT NOT NULL, external_ref TEXT NOT NULL,
+  network TEXT NOT NULL, vault TEXT NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)),
+  revision INTEGER NOT NULL, capacity_revision INTEGER NOT NULL,
+  UNIQUE(tenant,environment,external_ref)
+);
+CREATE TABLE vault_work (
+  id TEXT PRIMARY KEY REFERENCES vault_payments(id), from_block TEXT NOT NULL,
+  next_check_at TEXT NOT NULL, lease_until TEXT, lease_token TEXT
+);
+CREATE INDEX ix_vault_work_due ON vault_work(next_check_at,lease_until);
+CREATE TABLE vault_payment_events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, payment_id TEXT NOT NULL REFERENCES vault_payments(id), body TEXT NOT NULL
+);
+CREATE TRIGGER vault_events_immutable_update BEFORE UPDATE ON vault_payment_events
+BEGIN SELECT RAISE(ABORT,'vault events are append-only'); END;
+CREATE TRIGGER vault_events_immutable_delete BEFORE DELETE ON vault_payment_events
+BEGIN SELECT RAISE(ABORT,'vault events are append-only'); END;
+`,
+  },
+  {
+    // INF-01: registry only. Payment admission and reconciliation keep using their existing configuration.
+    id: 13,
+    sql: `
+CREATE TABLE business_vaults (
+  id TEXT PRIMARY KEY NOT NULL,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  environment TEXT NOT NULL CHECK (environment IN ('testnet','mainnet')),
+  network TEXT NOT NULL CHECK (
+    instr(network, ':') BETWEEN 4 AND 9
+    AND substr(network, 1, instr(network, ':') - 1) NOT GLOB '*[^a-z0-9-]*'
+    AND length(substr(network, instr(network, ':') + 1)) BETWEEN 1 AND 32
+    AND substr(network, instr(network, ':') + 1) NOT GLOB '*[^a-zA-Z0-9_-]*'
+  ),
+  asset_id TEXT NOT NULL CHECK (
+    substr(asset_id, 1, length(network) + 1) = network || '/'
+    AND instr(substr(asset_id, length(network) + 2), ':') > 1
+    AND length(asset_id) > length(network) + 3
+    AND (network NOT LIKE 'eip155:%' OR asset_id = lower(asset_id))
+  ),
+  address TEXT NOT NULL CHECK (length(trim(address)) > 0),
+  version INTEGER NOT NULL CHECK (typeof(version) = 'integer' AND version > 0),
+  status TEXT NOT NULL CHECK (status IN ('ACTIVE','RETIRED')),
+  relayer_id TEXT,
+  evidence_json TEXT NOT NULL CHECK (json_valid(evidence_json) AND json_type(evidence_json) = 'object'),
+  created_at TEXT NOT NULL,
+  retired_at TEXT,
+  CHECK ((status = 'ACTIVE' AND retired_at IS NULL)
+    OR (status = 'RETIRED' AND retired_at IS NOT NULL AND retired_at >= created_at))
+);
+CREATE UNIQUE INDEX ux_business_vaults_active
+  ON business_vaults(tenant_id, environment, network, asset_id) WHERE status = 'ACTIVE';
+CREATE UNIQUE INDEX ux_business_vaults_version
+  ON business_vaults(tenant_id, environment, network, asset_id, version);
+CREATE INDEX ix_business_vaults_address ON business_vaults(
+  network, CASE WHEN network LIKE 'eip155:%' THEN lower(address) ELSE address END
+);
+
+-- Ownership covers every environment, asset and retired version. EVM folds case; base58 does not.
+CREATE TRIGGER trg_business_vaults_owner BEFORE INSERT ON business_vaults
+WHEN EXISTS (
+  SELECT 1 FROM business_vaults v WHERE v.network = NEW.network AND v.tenant_id <> NEW.tenant_id
+    AND (CASE WHEN NEW.network LIKE 'eip155:%' THEN lower(v.address) = lower(NEW.address)
+              ELSE v.address = NEW.address END)
+)
+BEGIN SELECT RAISE(ABORT, 'business_vaults address belongs to another tenant'); END;
+
+-- Guard before conflict resolution too: INSERT OR REPLACE must never erase an old version.
+CREATE TRIGGER trg_business_vaults_preserve BEFORE INSERT ON business_vaults
+BEGIN
+  SELECT RAISE(ABORT, 'business_vaults id already exists')
+    WHERE EXISTS (SELECT 1 FROM business_vaults WHERE id = NEW.id);
+  SELECT RAISE(ABORT, 'business_vaults version already exists') WHERE EXISTS (
+    SELECT 1 FROM business_vaults WHERE tenant_id = NEW.tenant_id AND environment = NEW.environment
+      AND network = NEW.network AND asset_id = NEW.asset_id AND version = NEW.version
+  );
+  SELECT RAISE(ABORT, 'business_vaults already has an active vault') WHERE NEW.status = 'ACTIVE' AND EXISTS (
+    SELECT 1 FROM business_vaults WHERE tenant_id = NEW.tenant_id AND environment = NEW.environment
+      AND network = NEW.network AND asset_id = NEW.asset_id AND status = 'ACTIVE'
+  );
+END;
+
+CREATE TRIGGER trg_business_vaults_identity BEFORE UPDATE ON business_vaults
+WHEN NEW.id IS NOT OLD.id OR NEW.tenant_id IS NOT OLD.tenant_id OR NEW.environment IS NOT OLD.environment
+  OR NEW.network IS NOT OLD.network OR NEW.asset_id IS NOT OLD.asset_id OR NEW.address IS NOT OLD.address
+  OR NEW.version IS NOT OLD.version OR NEW.created_at IS NOT OLD.created_at
+BEGIN SELECT RAISE(ABORT, 'business_vaults identity is immutable'); END;
+CREATE TRIGGER trg_business_vaults_status BEFORE UPDATE ON business_vaults
+WHEN (NEW.status IS NOT OLD.status AND NOT (OLD.status = 'ACTIVE' AND NEW.status = 'RETIRED'))
+  OR (NEW.retired_at IS NOT OLD.retired_at
+      AND NOT (OLD.status = 'ACTIVE' AND NEW.status = 'RETIRED' AND NEW.retired_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'business_vaults may only retire an active vault'); END;
+CREATE TRIGGER trg_business_vaults_no_delete BEFORE DELETE ON business_vaults
+BEGIN SELECT RAISE(ABORT, 'business_vaults must be retired, not deleted'); END;
+
+-- BEGIN INF-01 BACKFILL (safe to repeat independently of schema creation).
+-- Historical rows do not store asset/environment. Infer only the three EVM USDC mappings from
+-- src/config/networks.ts; this is metadata, never on-chain verification. Other networks stay untouched.
+-- Latest observed address is ACTIVE; earlier addresses remain as RETIRED versions. Retirement time is
+-- at least the import time and last observation (tolerates clock skew), not an on-chain retirement date.
+WITH pairs AS (
+  SELECT network, lower(vault) AS address, min(created_at) AS first_seen_at, max(created_at) AS last_seen_at
+  FROM vault_disbursements
+  WHERE network IN ('eip155:43113', 'eip155:43114', 'eip155:10143')
+    AND length(vault) = 42 AND vault GLOB '0x*' AND substr(vault, 3) NOT GLOB '*[^0-9a-fA-F]*'
+  GROUP BY network, lower(vault)
+), mapped AS (
+  SELECT *, CASE network WHEN 'eip155:43114' THEN 'mainnet' ELSE 'testnet' END AS environment,
+    CASE network
+      WHEN 'eip155:43113' THEN 'eip155:43113/erc20:0x5425890298aed601595a70ab815c96711a31bc65'
+      WHEN 'eip155:43114' THEN 'eip155:43114/erc20:0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e'
+      WHEN 'eip155:10143' THEN 'eip155:10143/erc20:0x534b2f3a21130d7a60830c2df862319e593943a3'
+    END AS asset_id
+  FROM pairs
+), ranked AS (
+  SELECT *, row_number() OVER (PARTITION BY environment, network, asset_id ORDER BY last_seen_at, address) AS version,
+    count(*) OVER (PARTITION BY environment, network, asset_id) AS versions
+  FROM mapped
+)
+INSERT INTO business_vaults
+  (id, tenant_id, environment, network, asset_id, address, version, status, relayer_id, evidence_json, created_at, retired_at)
+SELECT 'business_vault_legacy:' || network || ':' || address, 'tenant_legacy', environment, network, asset_id,
+  address, version, CASE WHEN version = versions THEN 'ACTIVE' ELSE 'RETIRED' END, NULL,
+  json_object('source', 'backfill', 'inferred', json('true'), 'verified', json('false'),
+              'assetSource', 'src/config/networks.ts', 'lastSeenAt', last_seen_at),
+  first_seen_at, CASE WHEN version < versions THEN max(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), last_seen_at) ELSE NULL END
+FROM ranked r
+WHERE NOT EXISTS (SELECT 1 FROM business_vaults v WHERE v.network = r.network AND lower(v.address) = r.address);
+`,
+  },
+  {
+    // INF-06: durable chain index. Additive: cursors, indexed events and deposit declarations. Nothing reads it unless
+    // CHAIN_INDEXER_ENABLED is on, and no existing table changes.
+    id: 14,
+    sql: `
+CREATE TABLE chain_cursors (
+  network TEXT NOT NULL,
+  asset TEXT NOT NULL,
+  vault TEXT NOT NULL,
+  start_block INTEGER NOT NULL CHECK (start_block >= 0),
+  next_block INTEGER NOT NULL CHECK (next_block >= start_block),
+  last_hash TEXT,
+  failures INTEGER NOT NULL DEFAULT 0,
+  retry_at TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (network, asset, vault)
+);
+CREATE TABLE chain_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  network TEXT NOT NULL,
+  asset TEXT NOT NULL,
+  vault TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL CHECK (log_index >= 0),
+  block_number INTEGER NOT NULL CHECK (block_number >= 0),
+  block_hash TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('RECHARGE','PAYOUT','WITHDRAWAL','TRANSFER_OUT','TRANSFER_OUT_UNEXPLAINED')),
+  counterparty TEXT NOT NULL,
+  amount TEXT NOT NULL CHECK (amount NOT GLOB '*[^0-9]*' AND length(amount) > 0),
+  disbursement_id TEXT,
+  source TEXT NOT NULL CHECK (source IN ('SCAN','DECLARED')),
+  indexed_at TEXT NOT NULL,
+  UNIQUE (network, asset, vault, tx_hash, log_index)
+);
+CREATE INDEX ix_chain_events_totals ON chain_events(network, vault, asset, kind);
+CREATE INDEX ix_chain_events_block ON chain_events(network, vault, asset, block_number);
+CREATE INDEX ix_chain_events_disbursement ON chain_events(network, vault, asset, disbursement_id) WHERE disbursement_id IS NOT NULL;
+CREATE TABLE deposit_declarations (
+  id TEXT PRIMARY KEY NOT NULL,
+  network TEXT NOT NULL,
+  asset TEXT NOT NULL,
+  vault TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  amount TEXT NOT NULL CHECK (amount NOT GLOB '*[^0-9]*' AND length(amount) > 0),
+  status TEXT NOT NULL CHECK (status IN ('DECLARED','VERIFIED','REJECTED')),
+  reason TEXT,
+  declared_at TEXT NOT NULL,
+  resolved_at TEXT,
+  UNIQUE (network, asset, vault, tx_hash)
+);
+`,
+  },
+  {
+    // INF-02: a deposit declaration belongs to the tenant that made it; reading it back checks that owner. Additive:
+    // declarations that already exist belong to the legacy tenant, the only one that could declare before.
+    id: 15,
+    sql: `
+ALTER TABLE deposit_declarations ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'tenant_legacy';
+CREATE INDEX ix_deposit_declarations_tenant ON deposit_declarations(tenant_id, status);
+`,
+  },
 ];

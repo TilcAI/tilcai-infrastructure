@@ -1,5 +1,8 @@
 # Integración con tilcai-core 0.1.0
 
+Actualización CORE-01: referencia exacta `0.3.0`; ver [publicación, integridad y pruebas](core-0.3.0.md).
+El pin previo quedó en [core-0.2.0.md](core-0.2.0.md). La información de 0.1.0 que sigue describe la base previa.
+
 Rama de integración: feat/shared-core-contracts. Core se consume desde su registro privado.
 
 ## Superficie del paquete
@@ -19,7 +22,7 @@ usan subpaths compilados. El SDK mantiene sus entradas anteriores como reexports
 
 ## Instalación del paquete privado
 
-Core 0.1.0 está publicado como `@tilcai/core` en GitHub Packages con visibilidad privada. Este consumidor fija `tilcai-core: npm:@tilcai/core@0.1.0`: el alias conserva los imports existentes y el lock verifica la integridad del paquete. No necesita un clon hermano de Core.
+Core 0.1.0 está publicado como `@tilcai/core` en GitHub Packages con visibilidad privada. Este consumidor fija `tilcai-core: npm:@tilcai/core@0.3.0`: el alias conserva los imports existentes y el lock verifica la integridad del paquete. No necesita un clon hermano de Core.
 
 El archivo .npmrc contiene únicamente el registro y la referencia `${NODE_AUTH_TOKEN}`. Para desarrollo, suministrar un PAT classic con read:packages y acceso al paquete mediante el gestor de secretos o el entorno; no guardar la credencial en Git. Ejecutar `npm ci`; web usa `pnpm install --frozen-lockfile`.
 

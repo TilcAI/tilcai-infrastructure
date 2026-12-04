@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { DomainError } from "../../shared/errors.ts";
-import { TENANT_SCOPES, type TenantAdmin, type TenantId, type TenantScope } from "./ports.ts";
+import { TENANT_SCOPES, type BusinessVault, type BusinessVaultAdmin, type TenantAdmin, type TenantId, type TenantScope, type VaultEnvironment } from "./ports.ts";
 
 const USAGE = `usage:
   tenant create --name <name> [--accounts-per-day <n>] [--ops-per-day <n>] [--json]
@@ -10,6 +10,9 @@ const USAGE = `usage:
   tenant revoke-key --key <keyId>
   tenant suspend --tenant <tenantId>
   tenant activate --tenant <tenantId>
+  tenant vault-add --tenant <tenantId> --environment <testnet|mainnet> --network <CAIP-2> --asset <CAIP-19> --address <address> --evidence <JSON object> [--relayer <public ID>] [--json]
+  tenant vault-retire --vault <vaultId> [--json]
+  tenant vault-list --tenant <tenantId> [--json]
 
 An API key is shown ONCE, when it is issued. Only its SHA-256 is stored: if it is lost, issue another and revoke the old one.`;
 
@@ -17,7 +20,7 @@ An API key is shown ONCE, when it is issued. Only its SHA-256 is stored: if it i
  * Operator commands for tenants and their keys. Returns the process exit code.
  * Works on any `TenantAdmin`, so the tests drive it without a process and Postgres can reuse it unchanged.
  */
-export async function runTenantCli(admin: TenantAdmin, argv: string[], out: (line: string) => void): Promise<number> {
+export async function runTenantCli(admin: TenantAdmin, argv: string[], out: (line: string) => void, vaults?: BusinessVaultAdmin): Promise<number> {
   let parsed;
   try {
     parsed = parseArgs({
@@ -29,6 +32,13 @@ export async function runTenantCli(admin: TenantAdmin, argv: string[], out: (lin
         label: { type: "string" },
         scopes: { type: "string" },
         key: { type: "string" },
+        environment: { type: "string" },
+        network: { type: "string" },
+        asset: { type: "string" },
+        address: { type: "string" },
+        evidence: { type: "string" },
+        relayer: { type: "string" },
+        vault: { type: "string" },
         "expires-at": { type: "string" },
         "overlap-seconds": { type: "string" },
         "accounts-per-day": { type: "string" },
@@ -54,6 +64,33 @@ export async function runTenantCli(admin: TenantAdmin, argv: string[], out: (lin
 
   try {
     switch (positionals[0]) {
+      case "vault-add": {
+        if (!vaults) throw new DomainError("SERVICE_UNAVAILABLE", "vault administration is not configured");
+        const tenantId = need(v.tenant, "tenant") as TenantId;
+        const environment = need(v.environment, "environment") as VaultEnvironment;
+        const network = need(v.network, "network");
+        const assetId = need(v.asset, "asset");
+        const address = need(v.address, "address");
+        const evidenceJson = need(v.evidence, "evidence");
+        let evidence: unknown;
+        try { evidence = JSON.parse(evidenceJson); }
+        catch { throw new DomainError("INVALID_INPUT", "evidence must be a valid JSON object"); }
+        const vault = await vaults.addVault({ tenantId, environment, network, assetId, address, evidence, ...(v.relayer !== undefined ? { relayerId: v.relayer } : {}) });
+        emit(`vault registered: ${vault.id}  ${vault.tenantId}  ${vault.environment}  ${vault.network}  version ${vault.version}  ${vault.status}`, publicVault(vault));
+        return 0;
+      }
+      case "vault-retire": {
+        if (!vaults) throw new DomainError("SERVICE_UNAVAILABLE", "vault administration is not configured");
+        const vault = await vaults.retireVault(need(v.vault, "vault"));
+        emit(`vault retired: ${vault.id}`, publicVault(vault));
+        return 0;
+      }
+      case "vault-list": {
+        if (!vaults) throw new DomainError("SERVICE_UNAVAILABLE", "vault administration is not configured");
+        const rows = await vaults.listVaults(need(v.tenant, "tenant") as TenantId);
+        emit(rows.map((r) => `${r.id}  ${r.environment}  ${r.network}  ${r.assetId}  ${r.address}  version ${r.version}  ${r.status}`).join("\n") || "(no vaults)", rows.map(publicVault));
+        return 0;
+      }
       case "create": {
         const accountsPerDay = int(v["accounts-per-day"], "accounts-per-day");
         const sponsoredOpsPerDay = int(v["ops-per-day"], "ops-per-day");
@@ -123,4 +160,10 @@ export async function runTenantCli(admin: TenantAdmin, argv: string[], out: (lin
     }
     throw e;
   }
+}
+
+/** Evidence is stored for audit, never echoed by an administrative command. */
+function publicVault(vault: BusinessVault) {
+  const { evidence, ...metadata } = vault;
+  return { ...metadata, verified: evidence.verified === true };
 }

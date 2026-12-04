@@ -1,5 +1,12 @@
 # tilcai-infrastructure
 
+> Beta scope: EVM vaults registered per tenant only. Universal/global vault routing and Stellar/CCTP
+> are retired from the runtime, HTTP API and worker. Historical sections below are references, not
+> supported beta capabilities. See [tenant routing and acceptance](src/modules/tenants/README.md#beta-evm-vault-routing-by-tenant-inf-04).
+> Capabilities stay off by default; INF-02 authorizes production tenant access, INF-09 rehearses migration,
+> and INF-10 activates the instance. No implicit TilcAI liquidity or cross-tenant funding.
+
+
 Backend e infraestructura de TilcAI: gateway, rieles de pago (x402 sobre Stellar y USDC crosschain con Circle CCTP V2), vault de desembolsos en Avalanche, cobro con QR Simple (mock), eventos para el tablero de monitorización, integración con el OpenZeppelin Relayer y, por fases, cuentas abstractas, paymasters, ERC-8004, MCP y A2A.
 
 Guías detalladas en [`docs/`](docs/README.md): [organización y archivos](docs/organizacion-del-proyecto.md), [API y endpoints](docs/api-endpoints.md) y [redes, capacidades y nivel de realización](docs/redes-y-capacidades.md).
@@ -148,10 +155,11 @@ tercero (*tenant*) y lleva permisos:
 | POST | `/v1/accounts` | Cabecera `Idempotency-Key`. `{network:"eip155:43113" \| "stellar:testnet", externalRef, owner}` → cuenta con su dirección definitiva. `owner`: `{kind:"webauthn-p256", publicKey, credentialId, rpId}` (ambas redes) o `{kind:"ed25519", publicKey}` (solo Stellar). Permiso `accounts:write` |
 | GET | `/v1/accounts/:id` | La cuenta (`DEPLOYING` → `ACTIVE`), enlaces y eventos. Permiso `accounts:read` |
 | GET | `/v1/accounts` | Las cuentas del tercero; filtros `externalRef`, `network`, `limit` |
-| GET | `/v1/vault` | El vault en la cadena: saldo, límites, pausa, dueño, operador y lo comprometido en pagos en curso. `?network=` elige la red; sin él, Fuji |
-| POST | `/v1/vault/disbursements` | Cabecera `Idempotency-Key`. `{network?, to:"0x…" \| "G…" \| "C…", amount:"10.5", reference?:"compra-123"}` → desembolso. El relayer envía `disburse` del vault de la red y paga el gas. Sin `network`, Fuji |
-| GET | `/v1/vault/disbursements/:id` | Estado (`REQUESTED` → `SUBMITTED` → `CONFIRMED` \| `FAILED`), hash, enlace y eventos |
-| POST | `/v1/vault/disbursements/:id/reconcile` | Ejecuta un paso de conciliación inmediatamente |
+| GET | `/v1/vault` | Identidad canónica, política y snapshot con importes atómicos. Requiere inspectionEnabled; `?network=` elige la red |
+| POST | `/v1/vault/disbursements` | `VaultDisburseInput` de Core 0.3: `schema`, `vaultId`, `asset`, `to`, `amountAtomic`, `externalRef`, `idempotencyKey`. La cabecera `Idempotency-Key` debe coincidir. 201 persistido / 200 replay; sin envío en POST |
+| GET | `/v1/vault/disbursements/:id` | `VaultInspectionResult`: obligación `PENDING`, `SETTLED` o `FAILED`, historial de intentos, reserva y evidencia; `submissionPerformed=false` |
+| POST | `/v1/vault/disbursements/:id/inspect` | Consulta evidencia y puede actualizar el resultado; nunca envía |
+| POST | `/v1/vault/disbursements/:id/reconcile` | `VaultReconciliationResult`; informa si este paso intentó enviar |
 | GET | `/v1/relayer/status` | x402 `/supported` y relayer Stellar |
 | GET | `/v1/monitor/events` | El registro de eventos: `?after=<seq>` para lo que vino después, sin `after` los últimos. Filtros `type` (exacto o prefijo `vault.`), `source`, `severity`, `limit` |
 | GET | `/v1/monitor/stream` | Lo mismo en vivo (Server-Sent Events; `?after=<seq>` o `Last-Event-ID` para reanudar) |
@@ -159,32 +167,34 @@ tercero (*tenant*) y lleva permisos:
 | POST | `/v1/webhooks/relayer` | Avisos del OpenZeppelin Relayer. No usa clave Bearer: los firma el relayer (`X-Signature`) |
 | — | `/mock/vendis/…` | Mock de QR Simple, solo con `QR_MOCK_ENABLED=true`. Usa los tokens de su propio `login` (ver abajo) |
 
-Los errores usan el envelope `tilcai-shared-v1` de `tilcai-core` (`code`, `message`, `recovery`).
+Los errores usan el envelope `tilcai-shared-v2` de `tilcai-core` (`code`, `message`, `recovery`).
 
 ## Vault de desembolsos
 
 Para vender USDC cobrando por fuera de la cadena (un QR bancario, una transferencia): quien
 cobra confirma el pago y pide a TilcAI que entregue los USDC a la wallet del comprador.
 
-```
-optipagos (u otro servicio)          TilcAI API + worker                 OZ Relayer            TilcaiVault (Fuji)
-  │ POST /v1/vault/disbursements ──▶ valida, comprueba que el vault puede pagar → REQUESTED
-  │                                  simula y envía disburse(id, to, amount) ──▶ paga el gas ──▶ transfiere USDC
-  │                                  worker: recibo + evento Disbursed == pedido → CONFIRMED
-  │ GET  /v1/vault/disbursements/:id ◀─ estado, txHash y enlace
-```
+Core **0.3.0** reemplaza el contrato de pagos anterior. No se aceptan `network`, `amount`
+decimal ni `reference` en el POST. Ver [contrato y ejemplos vigentes](docs/inf-00-contrato.md)
+y [procedencia del paquete publicado](docs/core-0.3.0.md).
 
-- **Un pago por id.** El contrato anota cada `disbursementId` y se niega a pagarlo dos veces,
-  así que un pago se reintenta sin riesgo: una transacción repetida o tardía solo puede revertir.
-- **Una compra, un pago.** `reference` es el id de quien llama (la compra); no admite un segundo
-  desembolso mientras el primero no haya fallado. `Idempotency-Key` hace repetible la petición.
-- **Límites en la cadena.** Tope por pago y tope por día (UTC) que solo el dueño cambia; el
-  operador (la cuenta del relayer) no puede saltárselos ni retirar fondos.
-- **Respuesta clara si no puede pagar.** Vault en pausa → `PAUSED`; monto sobre los límites →
-  `PAYMENT_LIMIT`; saldo insuficiente (contando lo ya comprometido) → `BUDGET`. No se crea nada
-  y quien llama puede repetir la misma petición más tarde.
-- `FAILED` solo cuando todos los intentos demostraron no haber pagado. Una llamada al relayer
-  sin respuesta lo deja `uncertain` y se sigue conciliando contra la cadena.
+El POST valida la capacidad y guarda obligación, reserva HELD, evento y outbox en una
+transacción SQLite. Devuelve 201 sin llamar al relayer. El worker registra DISPATCHING antes
+del envío, conserva cada intento y solo confirma SETTLED con recibo finalizado y evento que
+coinciden con todos los términos congelados. UNKNOWN bloquea cualquier reenvío automático.
+FAILED conserva la obligación/reserva hasta una liberación explícita respaldada por evidencia.
+`externalRef` permanece único por tenant/entorno incluso tras fallo o rotación de vault.
+
+Configurar `VAULT_POLICY_JSON` tras verificar vault, activo y operador. Admisión, envío,
+reenvío e inspección están deshabilitados por defecto; la política es del operador y no
+concede acceso a tenants externos. Mainnet mantiene además el interruptor global de
+transacciones. La admisión usa límites por pago, día y saldo físico compartido por tenants.
+El vault no aplica las cuotas patrocinadas de crosschain.
+
+La migración 12 añade el nuevo ledger/outbox. Si hay registros en el ledger anterior,
+el servicio exige conciliarlos y archivarlos antes de arrancar con una base reconfigurada;
+no convierte ni borra pagos existentes. La rotación requiere conciliar con el adaptador de
+la dirección original. Ver [operación y pendientes](docs/inf-00-contrato.md).
 
 ```sh
 cd contracts/evm && forge build && cd ../..

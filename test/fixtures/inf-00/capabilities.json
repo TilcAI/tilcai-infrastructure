@@ -1,0 +1,345 @@
+{
+  "schema": "tilcai-inf00-capabilities-v2",
+  "status": "ACCEPTED",
+  "approval": {
+    "by": "SaulChoque",
+    "at": "2026-12-03T03:50:48Z",
+    "source": "Aprobación explícita en esta sesión: ya acepte las fixtures, continua con el cierre de la issue",
+    "scope": "Contrato Core 0.3.0; no acredita despliegue ni habilita capacidades."
+  },
+  "basis": {
+    "repoCommit": "e9c751c + actualización Core 0.3.0",
+    "instanceInspected": true,
+    "instanceInspectionEvidence": "https://github.com/Optus-development-team/tilcai-infrastructure/issues/1#issuecomment-7365080323",
+    "levels": {
+      "implemented": "existe código en este repositorio que sirve la capacidad",
+      "configured": "política sintética del candidato Core 0.3.0, deshabilitada; la inspección de la instancia legacy se registra aparte y no verifica este candidato",
+      "verified": "hay evidencia fechada en docs/ o deploy/; booleano como en Core (false = sin evidencia, también cuando nadie lo ha comprobado)"
+    },
+    "coreVocabulary": "Core 0.3.0: activo discriminado EVM/Stellar; obligación e intentos separados. La inspección testnet corresponde al runtime legacy 48b6f07, no verifica esta revisión."
+  },
+  "capabilities": [
+    "vault:read",
+    "vault:disburse",
+    "onramp",
+    "transfer",
+    "crosschain:stellar"
+  ],
+  "networks": [
+    {
+      "id": "eip155:43113",
+      "name": "Avalanche Fuji (C-Chain testnet)",
+      "environment": "testnet",
+      "asset": {
+        "family": "evm",
+        "network": "eip155:43113",
+        "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+        "decimals": 6
+      },
+      "capabilities": {
+        "vault:read": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "README.md (vault Fuji 2026-10-07); deploy-testnet.test.py",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "vault:disburse": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "README.md: QR → depósito simulado → desembolso del vault en Fuji",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "onramp": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "README.md: verificado de extremo a extremo con optipagos-backend; el cobro QR es un mock",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "transfer": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "TilcAI no sirve transferencias A→B en la misma red; lo hace optipagos-backend con el relayer (src/transfers/rails/avalanche.rail.ts)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "crosschain:stellar": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "README.md: fase 1 verificada con transferencias reales (2026-10-02)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        }
+      }
+    },
+    {
+      "id": "eip155:43114",
+      "name": "Avalanche C-Chain",
+      "environment": "mainnet",
+      "asset": {
+        "family": "evm",
+        "network": "eip155:43114",
+        "contract": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+        "decimals": 6
+      },
+      "capabilities": {
+        "vault:read": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "MAINNET_DEPLOYMENT.md: TilcaiVault desplegado según el equipo; dirección sin registrar",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "vault:disburse": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "MAINNET_DEPLOYMENT.md: igual que vault.read; las funciones siguen apagadas mientras su variable esté vacía",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "onramp": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "BUY_ENABLED es solo para pruebas en testnet (optipagos-backend .env.example)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "transfer": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "TilcAI no sirve transferencias A→B en la misma red; las hace optipagos-backend con el relayer (src/transfers/rails/avalanche.rail.ts)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "crosschain:stellar": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "MAINNET_DEPLOYMENT.md: pagos reales de 0.01 USDC liquidados (2026-10-10)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        }
+      }
+    },
+    {
+      "id": "eip155:10143",
+      "name": "Monad Testnet",
+      "environment": "testnet",
+      "asset": {
+        "family": "evm",
+        "network": "eip155:10143",
+        "contract": "0x534b2f3A21130d7a60830c2Df862319e593943A3",
+        "decimals": 6
+      },
+      "capabilities": {
+        "vault:read": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "Sin verificar (sin acta en el repositorio): .env.example fija VAULT_MONAD_TESTNET; sin acta de verificación en docs/",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "vault:disburse": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "Sin verificar (sin acta en el repositorio): .env.example fija VAULT_MONAD_TESTNET; sin acta de verificación en docs/ (misma evidencia que vault.read: el mismo contrato lo sirve)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "onramp": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "sin flujo de onramp para Monad",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "transfer": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "TilcAI no sirve transferencias A→B en la misma red; las hace optipagos-backend con el relayer (src/transfers/rails/avalanche.rail.ts)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "crosschain:stellar": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "Sin verificar (sin acta en el repositorio): test/unit/crosschain-monad.test.ts; sin acta de pago real",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        }
+      }
+    },
+    {
+      "id": "stellar:testnet",
+      "name": "Stellar Testnet",
+      "environment": "testnet",
+      "asset": {
+        "family": "stellar",
+        "network": "stellar:testnet",
+        "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "decimals": 7
+      },
+      "capabilities": {
+        "vault:read": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "README.md: npm run stellar -- verify-vault (2026-10-09); VAULT_STELLAR vacío en .env.example",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "vault:disburse": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "README.md: npm run stellar -- verify-vault (2026-10-09); VAULT_STELLAR vacío en .env.example (misma evidencia que vault.read: el mismo contrato lo sirve)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "onramp": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "sin flujo de onramp para Stellar",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "transfer": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "fuera de alcance de INF-00",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "crosschain:stellar": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "es el destino de los pagos crosschain",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        }
+      }
+    },
+    {
+      "id": "stellar:pubnet",
+      "name": "Stellar Public Network",
+      "environment": "mainnet",
+      "asset": {
+        "family": "stellar",
+        "network": "stellar:pubnet",
+        "contract": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+        "decimals": 7
+      },
+      "capabilities": {
+        "vault:read": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "MAINNET_DEPLOYMENT.md: tilcai_vault desplegado según el equipo; ID sin registrar",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "vault:disburse": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "MAINNET_DEPLOYMENT.md: tilcai_vault desplegado según el equipo; ID sin registrar (misma evidencia que vault.read: el mismo contrato lo sirve)",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "onramp": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "sin flujo de onramp para Stellar",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "transfer": {
+          "implemented": false,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "fuera de alcance de INF-00",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        },
+        "crosschain:stellar": {
+          "implemented": true,
+          "configured": false,
+          "verified": false,
+          "historicalEvidence": "MAINNET_DEPLOYMENT.md: destino de los pagos reales de 2026-10-10",
+          "admissionEnabled": false,
+          "submissionEnabled": false,
+          "resubmissionEnabled": false,
+          "inspectionEnabled": false
+        }
+      }
+    }
+  ]
+}

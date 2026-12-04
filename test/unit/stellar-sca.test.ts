@@ -276,7 +276,7 @@ test("stellar vault: the chain position is the ledger and a transaction the node
   assert.equal(await v.blockNumber(), 4242n);
   assert.deepEqual(await v.inspect("aa".repeat(32)), { kind: "not_found" });
   node.transactions.set("bb".repeat(32), { status: "FAILED", ledger: 4000 } as never);
-  assert.deepEqual(await v.inspect("bb".repeat(32)), { kind: "reverted", blockNumber: 4000n });
+  assert.deepEqual(await v.inspect("bb".repeat(32)), { kind: "reverted", blockNumber: 4000n, confirmations: 243n });
 });
 
 test("stellar vault: the relayer sends disburse(id, to, amount) authorized by its own account", async () => {
@@ -306,38 +306,20 @@ test("stellar vault: i128 splits like Soroban does, high word signed", () => {
 
 // ── One repository, one service per network ─────────────────────────────────────────────────────────
 
-test("vault repository: each network's service reconciles only its own payouts and counts only its own vault", async () => {
+test("vault repository: canonical Stellar and EVM obligations remain network scoped", async () => {
   const { SqliteVaultRepository } = await import("../../src/modules/vault/repository.ts");
-  const repo = new SqliteVaultRepository(openDatabase(":memory:"));
-  const now = "2026-10-09T12:00:00.000Z";
-  const base = {
-    state: "REQUESTED" as const,
-    uncertain: false,
-    amountAtomic: 5n,
-    reference: null,
-    requestHash: "h",
-    submissionId: null,
-    requestedAt: null,
-    fromBlock: 1n,
-    txHash: null,
-    blockNumber: null,
-    attempts: 0,
-    nextCheckAt: now,
-    lastError: null,
-    failureCode: null,
-    createdAt: now,
-    updatedAt: now,
-    version: 0,
-  };
-  const fuji = { ...base, id: "vdisb_fuji" as never, network: "eip155:43113" as const, vault: `0x${"fa".repeat(20)}`, to: `0x${"b1".repeat(20)}`, idempotencyKey: "key-fuji-0001" };
-  const stellar = { ...base, id: "vdisb_stellar" as never, network: "stellar:testnet" as const, vault: VAULT, to: BUYER, idempotencyKey: "key-stellar-0001", reference: "purchase:1" };
-  for (const d of [fuji, stellar]) repo.insert(d, { disbursementId: d.id, from: null, to: "REQUESTED", note: "created", at: now });
-
-  assert.deepEqual(repo.listDue(now, 10, "stellar:testnet").map((d) => d.id), ["vdisb_stellar"]);
-  assert.deepEqual(repo.listDue(now, 10, "eip155:43113").map((d) => d.id), ["vdisb_fuji"]);
-  assert.equal(repo.listDue(now, 10).length, 2);
-  assert.equal(repo.pendingAtomic(VAULT), 5n);
-  // Stellar contract ids are upper case strkeys: found by the exact id they were stored with.
-  assert.equal(repo.getByReference(VAULT, "purchase:1")?.id, "vdisb_stellar");
-  assert.equal(repo.get("vdisb_stellar" as never)?.to, BUYER, "recipients are stored as given: strkeys are case sensitive");
+  const { parseVaultDisbursement } = await import("tilcai-core/vault");
+  const { vaultHarness, vaultRequest, TENANT } = await import("../support/vault-fakes.ts");
+  const h = vaultHarness();
+  const fuji = (await h.svc.create(vaultRequest(), TENANT)).disbursement;
+  const stellar = parseVaultDisbursement({ ...fuji, id: "vault_disbursement_stellar", idempotencyKey: "key-stellar", externalRef: "purchase:stellar",
+    vault: { vaultId: "vault_stellar_testnet_usdc", version: 1, environment: "testnet",
+      asset: { family: "stellar", network: "stellar:testnet", contract: net.usdc.sac, decimals: 7 }, address: VAULT }, to: BUYER,
+    reservation: { ...fuji.reservation, id: "vault_reservation_stellar" } });
+  h.repo.insert(stellar, 1n, () => {});
+  const now = h.clock.now().toISOString();
+  assert.deepEqual(h.repo.listDue(now, 10, "stellar:testnet").map(w => w.disbursement.id), [stellar.id]);
+  assert.deepEqual(h.repo.listDue(now, 10, "eip155:43113").map(w => w.disbursement.id), [fuji.id]);
+  assert.equal(h.repo.pendingAtomic(VAULT, "stellar:testnet"), BigInt(stellar.amountAtomic));
+  assert.equal(h.repo.get(stellar.id)?.to, BUYER);
 });

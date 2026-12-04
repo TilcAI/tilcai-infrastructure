@@ -4,7 +4,8 @@ export type TenantId = string & { readonly __brand: "tenant" };
 
 import type { TenantScope } from "tilcai-core/api";
 export type { TenantScope } from "tilcai-core/api";
-export const TENANT_SCOPES: readonly TenantScope[] = ["payments", "accounts:read", "accounts:write"];
+/** Core's five scopes. `payments` is not a wildcard: the vault needs `vault:read` / `vault:disburse`, and none of them grants operator access. */
+export const TENANT_SCOPES: readonly TenantScope[] = ["payments", "accounts:read", "accounts:write", "vault:read", "vault:disburse"];
 
 /** What TilcAI's relayers will pay for a tenant per UTC day. */
 export interface TenantQuota {
@@ -69,4 +70,39 @@ export interface TenantAdmin {
   listKeys(id: TenantId): Promise<TenantApiKeyInfo[]>;
   /** Makes the legacy tenant's `env` keys match TILCAI_API_KEYS exactly: adds new ones, revokes the ones removed. */
   syncLegacyKeys(keys: readonly string[]): Promise<{ added: number; revoked: number; active: number }>;
+}
+
+export type VaultEnvironment = "testnet" | "mainnet";
+
+/** Canonical registry identity. It grants no payment capability or on-chain permission. */
+export interface BusinessVaultKey {
+  environment: VaultEnvironment;
+  network: string;
+  assetId: string;
+  address: string;
+}
+
+export interface BusinessVault extends BusinessVaultKey {
+  id: string;
+  tenantId: TenantId;
+  version: number;
+  status: "ACTIVE" | "RETIRED";
+  relayerId: string | null;
+  evidence: Record<string, unknown>;
+  createdAt: string;
+  retiredAt: string | null;
+}
+
+export interface BusinessVaultInput extends BusinessVaultKey {
+  tenantId: TenantId;
+  relayerId?: string;
+  /** Public audit metadata only; administrative registration cannot assert verified:true. */
+  evidence: unknown;
+}
+
+/** Administrative registry only: never injected into a payment service or HTTP route. */
+export interface BusinessVaultAdmin {
+  addVault(input: BusinessVaultInput): Promise<BusinessVault>;
+  retireVault(id: string): Promise<BusinessVault>;
+  listVaults(tenantId: TenantId): Promise<BusinessVault[]>;
 }

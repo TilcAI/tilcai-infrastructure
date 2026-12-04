@@ -1,0 +1,60 @@
+{
+  "schema": "tilcai-inf00-flows-v2",
+  "status": "ACCEPTED",
+  "approval": {
+    "by": "SaulChoque",
+    "at": "2026-12-03T03:50:48Z",
+    "source": "Aprobación explícita en esta sesión: ya acepte las fixtures, continua con el cierre de la issue",
+    "scope": "Contrato Core 0.3.0; no acredita despliegue ni habilita capacidades."
+  },
+  "instanceInspected": true,
+  "instanceInspectionEvidence": "https://github.com/Optus-development-team/tilcai-infrastructure/issues/1#issuecomment-7365080323",
+  "request": {
+    "schema": "tilcai-payments-v2",
+    "vaultId": "vault_eip155_43113_usdc",
+    "asset": {
+      "family": "evm",
+      "network": "eip155:43113",
+      "contract": "0x5425890298aed601595a70AB815c96711a31Bc65",
+      "decimals": 6
+    },
+    "to": "0x00000000000000000000000000000000000000b1",
+    "amountAtomic": "10500000",
+    "externalRef": "purchase:1",
+    "idempotencyKey": "key-vault-0001"
+  },
+  "admission": {
+    "httpStatus": 201,
+    "replayed": false,
+    "status": "PENDING",
+    "reservation": "HELD",
+    "attempts": [],
+    "submissions": 0
+  },
+  "replay": {
+    "httpStatus": 200,
+    "replayed": true
+  },
+  "initialSendOutcomes": [
+    {
+      "relayer": "rejected",
+      "attempt": "REJECTED",
+      "status": "PENDING",
+      "canRetry": true
+    },
+    {
+      "relayer": "ambiguous",
+      "attempt": "UNKNOWN",
+      "status": "PENDING",
+      "canRetry": false
+    },
+    {
+      "relayer": "lost",
+      "attempt": "UNKNOWN",
+      "status": "PENDING",
+      "canRetry": false
+    }
+  ],
+  "unconfiguredMainnet": 503,
+  "unimplementedTransfer": 404
+}

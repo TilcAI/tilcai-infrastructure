@@ -103,7 +103,7 @@ test("monitor API: a failing dependency is announced once a minute, not once per
   // No vault configured: every call answers 503.
   for (let i = 0; i < 3; i++) assert.equal((await t.app.inject({ url: "/v1/vault", headers: t.auth })).statusCode, 503);
   // A caller's own mistake is not an operational event.
-  assert.equal((await t.app.inject({ url: "/v1/crosschain/quotes/nope", headers: t.auth })).statusCode, 400);
+  assert.equal((await t.app.inject({ url: "/v1/crosschain/quotes/nope", headers: t.auth })).statusCode, 422);
   const rejected = await t.events("?type=api.request_rejected");
   assert.equal(rejected.length, 1);
   assert.deepEqual([rejected[0]!.severity, rejected[0]!.subject, rejected[0]!.data.code, rejected[0]!.data.status], ["error", "GET /v1/vault", "SERVICE_UNAVAILABLE", 503]);

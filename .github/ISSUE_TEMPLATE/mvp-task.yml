@@ -1,0 +1,56 @@
+name: Tarea MVP con dependencias por fase
+description: Define un entregable revisable y comprueba dependencias sin ciclos.
+body:
+  - type: textarea
+    id: result
+    attributes:
+      label: Resultado y alcance
+      description: Indica qué crea esta tarea, quién lo revisa y qué entrega a la siguiente fase.
+      placeholder: Crear el registro de vaults; el contrato nuevo se despliega en otra tarea.
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Fase de cierre
+      options:
+        - Contrato o implementación de código
+        - Configuración o creación de recursos
+        - Ensayo integrado sin fondos mainnet
+        - Despliegue y activación limitada
+        - Aceptación real o promoción de release
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencias de cierre y entregables consumidos
+      description: Una URL y el artefacto requerido por dependencia; escribe Ninguna si no hay. Revisa también otros repositorios.
+      placeholder: "#2: esquema y comando de alta probados; no requiere vault mainnet desplegado."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Trabajo, evidencia y criterios de cierre
+      description: Separa pruebas de candidato de evidencia operativa real. No basta compilar ni configurar una dirección sin verificarla.
+    validations:
+      required: true
+  - type: textarea
+    id: downstream
+    attributes:
+      label: Entregas posteriores y requisitos de activación
+      description: Qué queda para otra fase y qué issue lo entrega. Evita exigir como entrada el resultado que esta tarea crea.
+    validations:
+      required: true
+  - type: checkboxes
+    id: cycle_review
+    attributes:
+      label: Revisión de dependencias
+      options:
+        - label: Ningún prerrequisito depende directa o transitivamente de esta tarea, incluidos otros repositorios y criterios de aceptación.
+          required: true
+        - label: El cierre de esta fase no espera una activación, canario o release posterior que necesita esta misma entrega.
+          required: true
+        - label: Se conservan los gates financieros y operativos; cada resultado pendiente tiene una tarea responsable.
+          required: true

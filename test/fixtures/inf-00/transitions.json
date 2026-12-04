@@ -1,0 +1,101 @@
+{
+  "schema": "tilcai-inf00-transitions-v1",
+  "status": "ACCEPTED",
+  "approval": {
+    "by": "SaulChoque",
+    "at": "2026-12-03T03:50:48Z",
+    "source": "Aprobación explícita en esta sesión: ya acepte las fixtures, continua con el cierre de la issue",
+    "scope": "Contrato Core 0.3.0; no acredita despliegue ni habilita capacidades."
+  },
+  "note": "Matriz T1-T11 de la revisión de JHAMILCALI (PR #13), conservada como regresión del modelo de Core 0.3.0. Cada fila la conduce test/unit/inf-00-t-matrix.test.ts con el servicio real de vault y dobles de cadena/relayer; no se mueven fondos. `legacy` describe la transición del vault anterior (estado y uncertain); `expect` lo que el servicio actual debe observar. T7 se divide según pidió la revisión de SaulChoque: rechazo inicial explícito, fallo genérico del relayer y reversión probada.",
+  "rows": [
+    {
+      "id": "T1",
+      "legacy": "REQUESTED -> SUBMITTED",
+      "scenario": "el relayer acepta el envío",
+      "expect": { "status": "PENDING", "attempts": ["ACCEPTED"], "failureCodes": [null], "closures": [null], "submits": 1, "reservation": "HELD" }
+    },
+    {
+      "id": "T2",
+      "legacy": "REQUESTED -> REQUESTED*",
+      "scenario": "el relayer no responde y no llegó a enviar",
+      "expect": { "status": "PENDING", "attempts": ["UNKNOWN"], "failureCodes": ["RELAYER_TIMEOUT"], "closures": [null], "submits": 0, "reservation": "HELD", "submissionIdPresent": false }
+    },
+    {
+      "id": "T3",
+      "legacy": "REQUESTED -> CONFIRMED",
+      "scenario": "el id ya está pagado en cadena y no hay ningún intento local",
+      "expect": { "status": "SETTLED", "attempts": [], "failureCodes": [], "closures": [], "submits": 0, "reservation": "CONSUMED", "evidence": { "eventIndex": 0, "finalized": true } }
+    },
+    {
+      "id": "T4",
+      "legacy": "REQUESTED -> FAILED",
+      "scenario": "maxAttempts = 1 y el único intento recibe un rechazo explícito",
+      "expect": { "status": "FAILED", "attempts": ["REJECTED"], "failureCodes": ["SUBMISSION_REJECTED"], "closures": ["REJECTED_BY_PROVIDER"], "submits": 0, "reservation": "HELD", "obligationFailureCode": "EXECUTION_EXHAUSTED" }
+    },
+    {
+      "id": "T5",
+      "legacy": "SUBMITTED -> SUBMITTED*",
+      "scenario": "el intento aceptado se mina sin el evento esperado",
+      "expect": { "status": "PENDING", "attempts": ["UNKNOWN"], "failureCodes": ["RECEIPT_MISMATCH"], "closures": [null], "submits": 1, "reservation": "HELD", "submissionIdPresent": true }
+    },
+    {
+      "id": "T6",
+      "legacy": "SUBMITTED -> CONFIRMED",
+      "scenario": "el intento aceptado se mina con el evento esperado",
+      "expect": { "status": "SETTLED", "attempts": ["CONFIRMED"], "failureCodes": [null], "closures": [null], "submits": 1, "reservation": "CONSUMED", "evidence": { "eventIndex": 0, "finalized": true } }
+    },
+    {
+      "id": "T7a",
+      "legacy": "SUBMITTED -> REQUESTED",
+      "scenario": "rechazo inicial explícito (SubmissionRejected, previo a la aceptación); luego un intento nuevo liquida",
+      "expect": { "status": "SETTLED", "attempts": ["REJECTED", "CONFIRMED"], "failureCodes": ["SUBMISSION_REJECTED", null], "closures": ["REJECTED_BY_PROVIDER", null], "submits": 1, "reservation": "CONSUMED", "sameObligationId": true }
+    },
+    {
+      "id": "T7b",
+      "legacy": "SUBMITTED -> REQUESTED",
+      "scenario": "el relayer informa un `failed` genérico tras aceptar: no acredita cierre",
+      "expect": { "status": "PENDING", "attempts": ["UNKNOWN"], "failureCodes": ["EVIDENCE_UNAVAILABLE"], "closures": [null], "submits": 1, "reservation": "HELD", "submissionIdPresent": true }
+    },
+    {
+      "id": "T7c",
+      "legacy": "SUBMITTED -> REQUESTED",
+      "scenario": "reversión probada en cadena con las confirmaciones configuradas; luego un intento nuevo liquida",
+      "expect": { "status": "SETTLED", "attempts": ["REVERTED", "CONFIRMED"], "failureCodes": ["SUBMISSION_REVERTED", null], "closures": ["REVERTED_ON_CHAIN", null], "submits": 2, "reservation": "CONSUMED", "sameObligationId": true }
+    },
+    {
+      "id": "T8",
+      "legacy": "REQUESTED* -> SUBMITTED*",
+      "scenario": "intento UNKNOWN sin submissionId: ni la guarda de 60 s ni 10 minutos autorizan otro envío",
+      "expect": { "status": "PENDING", "attempts": ["UNKNOWN"], "failureCodes": ["RELAYER_TIMEOUT"], "closures": [null], "submits": 0, "reservation": "HELD", "submissionIdPresent": false }
+    },
+    {
+      "id": "T9",
+      "legacy": "REQUESTED* -> CONFIRMED",
+      "scenario": "el envío sin respuesta sí se minó: la evidencia de cadena liquida el intento UNKNOWN",
+      "expect": { "status": "SETTLED", "attempts": ["CONFIRMED"], "failureCodes": [null], "closures": [null], "submits": 1, "reservation": "CONSUMED", "evidence": { "eventIndex": 0, "finalized": true } }
+    },
+    {
+      "id": "T10",
+      "legacy": "SUBMITTED* -> CONFIRMED",
+      "scenario": "tras una discrepancia de recibo el evento vuelve a verse y liquida el intento UNKNOWN",
+      "expect": { "status": "SETTLED", "attempts": ["CONFIRMED"], "failureCodes": [null], "closures": [null], "submits": 1, "reservation": "CONSUMED", "evidence": { "eventIndex": 0, "finalized": true } }
+    },
+    {
+      "id": "T11",
+      "legacy": "SUBMITTED* -> REQUESTED*",
+      "scenario": "intento UNKNOWN con submissionId y `failed` repetido del relayer durante 20 minutos: nunca hay segundo envío",
+      "expect": { "status": "PENDING", "attempts": ["UNKNOWN"], "failureCodes": ["EVIDENCE_UNAVAILABLE"], "closures": [null], "submits": 1, "reservation": "HELD", "submissionIdPresent": true }
+    }
+  ],
+  "finality": {
+    "rule": "SettlementEvidence.finalized = true solo cuando las confirmaciones del recibo alcanzan el mínimo configurado de la red; por debajo no se liquida ni se cierra por reversión.",
+    "evm": {
+      "variables": ["EVM_MIN_CONFIRMATIONS", "EVM_MIN_CONFIRMATIONS_MAINNET"],
+      "default": 1,
+      "note": "Es un conteo de confirmaciones, no la etiqueta `finalized` del RPC. Que 1 confirmación sea una política de finalidad aceptable para cada red lo debe acordar y verificar quien opera la instancia."
+    },
+    "stellar": { "fixed": 1, "note": "Fijo en código (app-context.ts): un ledger cerrado se considera final." },
+    "verifiedOnInstance": false
+  }
+}
