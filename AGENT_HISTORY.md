@@ -9461,3 +9461,43 @@ Explicación: @tilcai/core es un paquete privado de GitHub Packages; npm necesit
 ### Salida
 
 SEC-04 (#64): la confianza en loopback deja de ser implícita. Nueva opción `TILCAI_DEV_LOOPBACK` (apagada por defecto, rechazada en mainnet) como único interruptor para: el operador legacy sin TILCAI_API_KEYS, el webhook del relayer sin RELAYER_WEBHOOK_SIGNING_KEY y el simulador del mock QR. `system.started` informa el modo y el entrypoint avisa del nuevo comportamiento. Tests: `dev-loopback.test.ts` (127.0.0.1, ::1, IPv4 en IPv6, petición remota por proxy local con X-Forwarded-For/X-Real-IP/Forwarded, prioridad de las claves, credencial inválida), mainnet rechaza la opción, y se actualizaron los tests que daban por hecha la confianza (el del vínculo transacción-desembolso usa ahora la notificación firmada). Comprobado que los tests fallan al quitar la condición en los tres sitios. Lint, typecheck y 329/329. Documentación: .env.example, README, api-endpoints, Postman, tenants, credenciales y organización. Depende de SEC-16 (#77) para mergear.
+
+## 2026-12-04T22:10:58Z · joseemen11 · Codex (GPT-6)
+
+- **Sesión:** 01a2431c-8a5a-7490-b204-91c169215c76
+- **Rama:** feat/jose-dec04-integration
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> [adjunto: texto pegado «TILCAI — Implementación autónoma consolidada de issues pendientes»]
+>
+> ## Actualización del contexto — 4 de diciembre de 2026
+>
+> - Los PR #77 y #78 ya están fusionados en main.
+> - Actualizar la base desde origin/main, cuyo último SHA conocido es `995d2b22`.
+> - El PR #76 de Saúl permanece bloqueado por problemas de autorización y regresiones. No incorporarlo ni esperar su corrección.
+> - SEC-01 #61 continúa abierta. Avanzar las partes independientes de SEC-11 sin asumir que su dependencia está resuelta.
+> - Trabajar exclusivamente en mis cinco issues.
+> - Continuar automáticamente entre fases, sin solicitar confirmaciones innecesarias.
+> - Una sola rama, commits separados por implementación, sin worktrees adicionales ni pushes intermedios.
+> - Completar todo el alcance técnicamente posible, corregir regresiones y alcanzar el DoD correspondiente.
+> - Ejecutar pruebas focalizadas por issue y una validación integral al finalizar.
+> - No gastar créditos en auditorías históricas repetitivas.
+> - Dejar todo preparado localmente, sin push, merge ni despliegue.
+
+### Salida
+
+Dejé los cinco issues en la rama local `feat/jose-dec04-integration`, basada en `995d2b2282cb` de `origin/main`. La rama incluye #77 y #78. El PR #76 sigue fuera de la integración y `dev.md` quedó preservado. [PR #77](https://github.com/TilcAI/tilcai-infrastructure/pull/77) · [PR #78](https://github.com/TilcAI/tilcai-infrastructure/pull/78) · [PR #76](https://github.com/TilcAI/tilcai-infrastructure/pull/76)
+
+| Issue | Estado | Entrega y prueba | Pendiente para el cierre |
+|---|---|---|---|
+| [SEC-03 #63](https://github.com/TilcAI/tilcai-infrastructure/issues/63) | **LOCAL VERIFIED** | `45ea5e3` · Secretos ATC y Baneco por ambiente, validación al arrancar y runbook de rotación. 34/34 pruebas de QR, configuración y loopback. | Coordinar el corte con los bancos y verificar el filtrado de credenciales en los logs del proxy. |
+| [SEC-14 #73](https://github.com/TilcAI/tilcai-infrastructure/issues/73) | **PARTIAL** | `cfe0187` · Corroboración FX por origen económico, rechazo de anomalías y evidencia exacta por cotización. 10/10 pruebas. | Aprobar fuentes y umbrales e integrar la persistencia por compra en `optipagos-backend`. La política queda desactivada por defecto. |
+| [N-08 #34](https://github.com/TilcAI/tilcai-infrastructure/issues/34) | **BLOCKED** | `6145b7d` · Revisé ambos routers y comprobé Forge 1.2.3. El control positivo se detuvo antes de compilar por bibliotecas ausentes. | La reproducción de la falla queda fuera de la asistencia. Siguen pendientes el control positivo y la verificación autorizada del bytecode desplegado. |
+| [N-15 #41](https://github.com/TilcAI/tilcai-infrastructure/issues/41) | **REVIEW PENDING** | `1eb7b45` · Reutilicé el adaptador de #59 y amplié el fixture de firmas sintéticas, hashes e idempotencia. 5/5 con Core 0.1.0 y 5/5 con Core 0.3.0 compilado. | Saúl y Omar deben acordar la frontera y validar la integración en Core antes de activar el adaptador. |
+| [SEC-11 #70](https://github.com/TilcAI/tilcai-infrastructure/issues/70) | **PARTIAL** | `8b6ede4` · Redis persistente, red interna y ACL. Pasaron conexión autenticada, aislamiento, reinicio y restauración sintética en Redis 7.4.12. | [SEC-01 #61](https://github.com/TilcAI/tilcai-infrastructure/issues/61) sigue abierta. GHCR devolvió `403` para la imagen fijada del Relayer. Falta probar la recuperación con ese binario y coordinarla con SQLite. |
+
+**Validación integral.** Pasaron lint, typecheck, **343/343 unitarios**, las dos suites Soroban de **5/5** y el smoke de salud del backend compilado. La instalación limpia y el build de la imagen canónica quedaron bloqueados por el `401` de GitHub Packages para Core 0.1.0. Las pruebas offline usaron la copia local instalada de ese paquete.
+
+Todo quedó local. El checkpoint reúne los archivos afectados, los riesgos residuales y la propuesta de PR con evidencia preparada para Notion dev_docs. [CHECKPOINT.md](E:/propioJOSE/stellar/tilcai-audit/tilcai-infrastructure/CHECKPOINT.md)
