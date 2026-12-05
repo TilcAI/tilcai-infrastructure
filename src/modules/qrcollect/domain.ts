@@ -79,6 +79,8 @@ export class ProviderError extends Error {
     readonly kind: ProviderFailureKind,
     message: string,
     readonly httpStatus?: number,
+    /** Only an adapter with evidence of no issuance may permit fallback. Defaults to uncertainty. */
+    readonly issuanceEffect: "not-issued" | "unknown" = "unknown",
   ) {
     super(message);
   }
@@ -134,9 +136,12 @@ export interface Attempt {
 
 export class CollectionError extends Error {
   constructor(
-    readonly code: "NOT_FOUND" | "NO_PROVIDER" | "ALL_PROVIDERS_FAILED" | "INVALID_INPUT" | "UNSUPPORTED" | "PROVIDER_ERROR",
+    readonly code: "NOT_FOUND" | "NO_PROVIDER" | "ALL_PROVIDERS_FAILED" | "INVALID_INPUT" | "UNSUPPORTED" | "PROVIDER_ERROR"
+      | "REFERENCE_CONFLICT" | "LEGACY_REFERENCE" | "QR_ISSUANCE_IN_PROGRESS" | "QR_ISSUANCE_UNCERTAIN" | "STORAGE_ERROR",
     message: string,
     readonly attempts: Attempt[] = [],
+    readonly operationId?: string,
+    readonly collectionId?: string,
   ) {
     super(message);
   }

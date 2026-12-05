@@ -97,8 +97,12 @@ export function registerQrCollectRoutes(
   const { service, send } = o;
   const fail = (reply: FastifyReply, e: unknown) => {
     if (!(e instanceof CollectionError)) throw e;
-    const status = { NOT_FOUND: 404, INVALID_INPUT: 400, NO_PROVIDER: 503, ALL_PROVIDERS_FAILED: 502, UNSUPPORTED: 409, PROVIDER_ERROR: 502 }[e.code];
-    return send(reply, status, { error: { code: e.code, message: e.message }, ...(e.attempts.length ? { attempts: e.attempts satisfies Attempt[] } : {}) });
+    const status = { NOT_FOUND: 404, INVALID_INPUT: 400, NO_PROVIDER: 503, ALL_PROVIDERS_FAILED: 502, UNSUPPORTED: 409, PROVIDER_ERROR: 502,
+      REFERENCE_CONFLICT: 409, LEGACY_REFERENCE: 409, QR_ISSUANCE_IN_PROGRESS: 409, QR_ISSUANCE_UNCERTAIN: 409, STORAGE_ERROR: 503 }[e.code];
+    if (e.code === "QR_ISSUANCE_IN_PROGRESS") reply.header("Retry-After", "2");
+    return send(reply, status, { error: { code: e.code, message: e.message,
+      ...(e.operationId ? { operation_id: e.operationId } : {}), ...(e.collectionId ? { collection_id: e.collectionId } : {}) },
+      ...(e.attempts.length ? { attempts: e.attempts satisfies Attempt[] } : {}) });
   };
 
   const invalid = (reply: FastifyReply, e: z.ZodError) =>

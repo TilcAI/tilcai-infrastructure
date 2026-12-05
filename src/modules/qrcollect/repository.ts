@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { tx } from "../../db/sqlite.ts";
+import type { IssuanceRepository } from "./issuance.ts";
+import { SqliteIssuanceRepository } from "./issuance-repository.ts";
 import { isCountable, reconcile, type Attempt, type Collection, type CollectionState, type CountablePayment, type ProviderId, type ProviderPayment, type ProviderStatus } from "./domain.ts";
 
 export interface CollectionUpdate {
@@ -8,6 +10,7 @@ export interface CollectionUpdate {
 }
 
 export interface CollectionRepository {
+  readonly issuance: IssuanceRepository;
   insert(c: Collection): void;
   get(id: string): Collection | undefined;
   byReference(tenantId: string, reference: string): Collection | undefined;
@@ -26,7 +29,10 @@ export interface CollectionRepository {
 }
 
 export class SqliteCollectionRepository implements CollectionRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  readonly issuance: IssuanceRepository;
+  constructor(private readonly db: DatabaseSync) {
+    this.issuance = new SqliteIssuanceRepository(db, (c) => this.insert(c));
+  }
 
   insert(c: Collection): void {
     this.db
