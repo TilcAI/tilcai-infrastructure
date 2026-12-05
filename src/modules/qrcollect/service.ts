@@ -1,9 +1,11 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { iso, type Clock } from "../../shared/clock.ts";
 import type { Logger } from "../../shared/log.ts";
 import type { EventSink } from "../monitor/domain.ts";
-import { amountToCents, centsToAmount } from "../qrsimple/domain.ts";
-import { CollectionError, ProviderError, type Attempt, type Collection, type ProviderId, type ProviderStatus, type QrProvider } from "./domain.ts";
+import { centsToAmount } from "../qrsimple/domain.ts";
+import { CollectionError, ProviderError, type Attempt, type Collection, type ProviderId, type ProviderQr, type ProviderStatus, type QrProvider } from "./domain.ts";
+import type { CreateInput } from "./issuance.ts";
+export type { CreateInput } from "./issuance.ts";
 import type { CollectionRepository } from "./repository.ts";
 
 export interface GatewayOptions {
@@ -18,18 +20,6 @@ export interface GatewayOptions {
 
 export const DEFAULT_GATEWAY_OPTIONS: GatewayOptions = { breakerThreshold: 3, breakerCooldownMs: 60_000, pollIntervalMs: 10_000, defaultTtlSeconds: 900 };
 
-export interface CreateInput {
-  tenantId: string;
-  /** Decimal bolivianos, at most 2 decimals. */
-  amount: unknown;
-  description: unknown;
-  reference?: string;
-  expiresInSeconds?: number;
-  singleUse?: boolean;
-  modifyAmount?: boolean;
-  /** Skip the fallback chain and use exactly this provider (diagnostics, tests). */
-  provider?: ProviderId;
-}
 
 interface Breaker {
   failures: number;
@@ -94,110 +84,107 @@ export class QrCollectionService {
 
   // ── Issue ─────────────────────────────────────────────────────────────────
 
-  async create(input: CreateInput): Promise<Collection> {
-    const now = this.d.clock.now();
-    if (input.reference) {
-      const existing = this.d.repo.byReference(input.tenantId, input.reference);
-      if (existing) return existing; // idempotent: the same order gets the same QR
+  private storage<T>(fn: () => T, operationId?: string): T {
+    try { return fn(); }
+    catch (e) {
+      if (e instanceof CollectionError) throw e;
+      this.d.log.error("QR storage operation failed", { operationId });
+      throw new CollectionError("STORAGE_ERROR", "QR storage unavailable; retry with the same reference", [], operationId);
     }
-    const amountCents = amountToCents(input.amount);
-    if (amountCents === null || amountCents <= 0) throw new CollectionError("INVALID_INPUT", "amount must be a positive decimal with at most 2 decimals");
-    const description = typeof input.description === "string" ? input.description.trim() : "";
-    if (!description || description.length > 120) throw new CollectionError("INVALID_INPUT", "description must be 1 to 120 characters");
-    const ttl = input.expiresInSeconds ?? this.o.defaultTtlSeconds;
-    if (!Number.isInteger(ttl) || ttl < 60 || ttl > 30 * 86_400) throw new CollectionError("INVALID_INPUT", "expiresInSeconds must be between 60 and 2592000");
+  }
 
+  async create(input: CreateInput): Promise<Collection> {
+    const stamp = () => iso(this.d.clock.now());
     let chain = this.d.providers.filter((p) => !input.provider || p.id === input.provider);
-    if (input.provider && chain.length === 0) throw new CollectionError("NO_PROVIDER", `provider ${input.provider} is not in the list of this instance`);
-    if (chain.length === 0) throw new CollectionError("NO_PROVIDER", "no QR provider is enabled");
-
-    // Cooling-down providers are tried last, not never: if all of them are cold, the list still gets asked.
-    const nowMs = now.getTime();
-    const hot = chain.filter((p) => this.breaker(p.id).openUntil <= nowMs);
-    const cold = chain.filter((p) => this.breaker(p.id).openUntil > nowMs);
-    chain = input.provider ? chain : [...hot, ...cold];
-
-    // ATC parses numeroReferencia as a 32-bit integer (a 12-digit one answers 500 «For input string»): numeric, < 2^31.
-    const providerReference = String(randomInt(100_000_000, 2_000_000_000));
-    const expiresAt = new Date(now.getTime() + ttl * 1000);
-    const attempts: Attempt[] = [];
-
-    for (const p of chain) {
-      if (!p.configured()) {
-        attempts.push({ provider: p.id, ok: false, skipped: "not-configured", ms: 0 });
+    const nowMs = this.d.clock.now().getTime();
+    if (!input.provider) chain = [...chain.filter((p) => this.breaker(p.id).openUntil <= nowMs), ...chain.filter((p) => this.breaker(p.id).openUntil > nowMs)];
+    const repo = this.d.repo.issuance;
+    let request = this.storage(() => repo.reserve(input, { ttlSeconds: this.o.defaultTtlSeconds, singleUse: true, modifyAmount: false }, chain.map((p) => p.id), stamp()));
+    for (;;) {
+      if (request.state === "SUCCEEDED") {
+        return this.storage(() => {
+          const c = this.d.repo.get(request.collectionId!);
+          if (!c || c.tenantId !== input.tenantId) throw new Error("saved issuance collection missing");
+          return c;
+        }, request.id);
+      }
+      if (request.state === "IN_FLIGHT" || request.state === "UNKNOWN") {
+        // Age changes only the explanation, never the authority to send again. An active owner
+        // can still commit its response; a crashed owner requires manual bank reconciliation.
+        const uncertain = request.state === "UNKNOWN" || this.d.clock.now().getTime() - Date.parse(request.updatedAt) > 300_000;
+        throw new CollectionError(uncertain ? "QR_ISSUANCE_UNCERTAIN" : "QR_ISSUANCE_IN_PROGRESS",
+          uncertain ? "issuance may have occurred; reconcile this operation before issuing another QR" : "issuance is in progress; retry with the same reference",
+          request.attempts, request.id);
+      }
+      if (request.state === "LEGACY") throw new CollectionError("LEGACY_REFERENCE", "historical request cannot be compared; consult its collection", [], request.id, request.collectionId!);
+      if (request.state === "FAILED_SAFE") throw new CollectionError(request.failureCode!, request.failureCode === "NO_PROVIDER" ? "no QR provider is enabled for this request" : "no provider could issue the QR", request.attempts, request.id);
+      const providerId = request.providers[request.cursor];
+      if (!providerId) {
+        const failed = this.storage(() => repo.fail(request, request.providers.length ? "ALL_PROVIDERS_FAILED" : "NO_PROVIDER", stamp()), request.id);
+        if (failed) {
+          request = failed;
+          try {
+            this.d.events.emit({ type: "qr.provider_failed", source: "qr-simple", severity: "error", subject: "qr:gateway", summary: "Ningún proveedor pudo emitir el QR", data: { operationId: request.id, attempts: request.attempts } });
+          } catch { this.d.log.error("QR failure notification could not be recorded", { operationId: request.id }); }
+        } else request = this.storage(() => repo.get(request.id), request.id);
         continue;
       }
-      const t0 = Date.now();
-      try {
-        const qr = await p.generate({
-          reference: providerReference,
-          amountCents,
-          currency: "BOB",
-          description,
-          expiresAt,
-          singleUse: input.singleUse ?? true,
-          modifyAmount: input.modifyAmount ?? false,
-        });
-        attempts.push({ provider: p.id, ok: true, ms: Date.now() - t0 });
-        this.succeeded(p.id);
-        const stamp = iso(this.d.clock.now());
-        const c: Collection = {
-          id: `qrc_${randomBytes(10).toString("hex")}`,
-          tenantId: input.tenantId,
-          reference: input.reference ?? null,
-          provider: p.id,
-          providerRef: qr.providerRef,
-          providerReference,
-          amountCents,
-          currency: "BOB",
-          description,
-          singleUse: input.singleUse ?? true,
-          modifyAmount: input.modifyAmount ?? false,
-          status: "PENDING",
-          bankStatus: "PENDING",
-          reconciliation: "NONE",
-          reconciliationNote: null,
-          statusMessage: null,
-          expiresAt: iso(qr.expiresAt ?? expiresAt),
-          imageBase64: qr.imageBase64,
-          attempts,
-          paidAmountCents: null,
-          paidAt: null,
-          payerName: null,
-          payerBank: null,
-          payerAccount: null,
-          bankReference: null,
-          createdAt: stamp,
-          updatedAt: stamp,
-          checkedAt: null,
-        };
-        this.d.repo.insert(c);
-        const fellBack = attempts.some((a) => !a.ok && !a.skipped);
-        this.d.events.emit({
-          type: "qr.collection_created",
-          source: "qr-simple",
-          severity: fellBack ? "warning" : "info",
-          subject: `qrc:${c.id}`,
-          summary: `QR de cobro ${c.id} por Bs ${centsToAmount(amountCents)} emitido por ${p.id}${fellBack ? ` tras fallar ${attempts.filter((a) => !a.ok && !a.skipped).map((a) => a.provider).join(", ")}` : ""}`,
-          data: { id: c.id, provider: p.id, providerRef: c.providerRef, amount: centsToAmount(amountCents), currency: "BOB", attempts },
-        });
-        return c;
-      } catch (e) {
-        const kind = e instanceof ProviderError ? e.kind : "invalid-response";
-        attempts.push({ provider: p.id, ok: false, kind, error: errText(e), ms: Date.now() - t0 });
-        this.failed(p.id, errText(e));
-        this.d.log.warn("qr provider failed to issue", { provider: p.id, kind, error: errText(e), next: chain[chain.indexOf(p) + 1]?.id ?? null });
+      const p = this.provider(providerId);
+      if (!p?.configured()) {
+        request = this.storage(() => repo.skip(request, providerId, stamp()) ?? repo.get(request.id), request.id);
+        continue;
       }
+      const claim = this.storage(() => repo.claim(request, providerId, stamp()), request.id);
+      if (!claim) { request = this.storage(() => repo.get(request.id), request.id); continue; }
+      request = claim.request;
+      const payload = request.payload!;
+      const expiresAt = new Date(Date.parse(request.createdAt) + payload.ttlSeconds * 1000);
+      const t0 = Date.now();
+      let qr: ProviderQr;
+      try {
+        if (expiresAt.getTime() <= this.d.clock.now().getTime()) throw new ProviderError(p.id, "rejected", "request expired before issuance", undefined, "not-issued");
+        qr = await p.generate({ reference: claim.providerReference, amountCents: payload.amountCents, currency: payload.currency, description: payload.description, expiresAt, singleUse: payload.singleUse, modifyAmount: payload.modifyAmount });
+        if (!qr || typeof qr.providerRef !== "string" || !qr.providerRef.trim() || typeof qr.imageBase64 !== "string" || !qr.imageBase64.trim() || (qr.expiresAt !== null && (!(qr.expiresAt instanceof Date) || !Number.isFinite(qr.expiresAt.getTime())))) throw new ProviderError(p.id, "invalid-response", "invalid issuance result");
+      } catch (e) {
+        const safe = e instanceof ProviderError && e.issuanceEffect === "not-issued";
+        const kind = e instanceof ProviderError ? e.kind : "invalid-response";
+        // Raw provider messages can contain echoed payload or credentials. Persist and expose
+        // only the classification and a fixed message, never e.message.
+        const summary: Attempt = { provider: p.id, ok: false, kind, error: safe ? "issuance did not occur" : "issuance outcome unknown", ms: Date.now() - t0 };
+        this.failed(p.id, summary.error!);
+        if (safe) { request = this.storage(() => repo.failAttempt(claim, summary, stamp()), request.id); continue; }
+        this.storage(() => repo.uncertain(claim, summary, stamp()), request.id);
+        throw new CollectionError("QR_ISSUANCE_UNCERTAIN", "issuance may have occurred; reconcile this operation before issuing another QR", [...request.attempts, summary], request.id);
+      }
+      this.succeeded(p.id);
+      const summary: Attempt = { provider: p.id, ok: true, ms: Date.now() - t0 };
+      const at = stamp();
+      const c: Collection = {
+        id: `qrc_${randomBytes(10).toString("hex")}`, tenantId: request.tenantId, reference: request.reference,
+        provider: p.id, providerRef: qr.providerRef, providerReference: claim.providerReference,
+        amountCents: payload.amountCents, currency: payload.currency, description: payload.description,
+        singleUse: payload.singleUse, modifyAmount: payload.modifyAmount, status: "PENDING", bankStatus: "PENDING",
+        reconciliation: "NONE", reconciliationNote: null, statusMessage: null, expiresAt: iso(qr.expiresAt ?? expiresAt),
+        imageBase64: qr.imageBase64, attempts: [...request.attempts, summary], paidAmountCents: null, paidAt: null,
+        payerName: null, payerBank: null, payerAccount: null, bankReference: null, createdAt: at, updatedAt: at, checkedAt: null,
+      };
+      try { this.storage(() => repo.complete(claim, c, summary, at), request.id); }
+      catch (e) {
+        // Completion rolls back atomically. If the store can still write, retain the bank id
+        // for manual recovery. Otherwise the durable IN_FLIGHT claim still prevents reissuance.
+        try { repo.uncertain(claim, { provider: p.id, ok: false, kind: "invalid-response", error: "storage failed after issuance", ms: summary.ms }, stamp(), qr.providerRef); } catch { /* Keep the existing durable claim. */ }
+        throw e;
+      }
+      const fellBack = c.attempts.some((a) => !a.ok && !a.skipped);
+      try {
+        this.d.events.emit({
+          type: "qr.collection_created", source: "qr-simple", severity: fellBack ? "warning" : "info", subject: `qrc:${c.id}`,
+          summary: `QR de cobro ${c.id} por Bs ${centsToAmount(c.amountCents)} emitido por ${p.id}${fellBack ? " tras un fallo sin emisión" : ""}`,
+          data: { id: c.id, provider: p.id, providerRef: c.providerRef, amount: centsToAmount(c.amountCents), currency: "BOB", attempts: c.attempts },
+        });
+      } catch { this.d.log.error("QR created but notification could not be recorded", { operationId: request.id, collectionId: c.id }); }
+      return c;
     }
-    this.d.events.emit({
-      type: "qr.provider_failed",
-      source: "qr-simple",
-      severity: "error",
-      subject: "qr:gateway",
-      summary: `Ningún proveedor pudo emitir el QR: ${attempts.map((a) => `${a.provider} (${a.skipped ?? a.error})`).join("; ")}`,
-      data: { attempts },
-    });
-    throw new CollectionError("ALL_PROVIDERS_FAILED", "no provider could issue the QR", attempts);
   }
 
   private succeeded(id: ProviderId): void {

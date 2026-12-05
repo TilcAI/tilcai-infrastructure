@@ -93,8 +93,14 @@ export class AtcProvider implements QrProvider {
   }
 
   private async authed(method: string, path: string, json?: unknown): Promise<Record<string, unknown>> {
+    const issuing = method === "POST" && path.endsWith("/generate");
     for (let attempt = 0; ; attempt++) {
-      const token = await this.bearer(attempt > 0);
+      let token: string;
+      try { token = await this.bearer(attempt > 0); }
+      catch (e) {
+        if (issuing) throw new ProviderError(this.id, e instanceof ProviderError ? e.kind : "auth", "authentication failed before issuance", e instanceof ProviderError ? e.httpStatus : undefined, "not-issued");
+        throw e;
+      }
       const { status, body, retryAfter } = await callJson(this.id, this.fetchImpl, this.url(path), {
         method,
         headers: {
@@ -110,6 +116,7 @@ export class AtcProvider implements QrProvider {
       });
       if ((status === 401 || status === 403) && attempt === 0) {
         this.session.token = null;
+        if (issuing) throw new ProviderError(this.id, "auth", `generation answered HTTP ${status}; issuance outcome unknown`, status);
         continue;
       }
       // The provider's rate limit: say so (and for how long) instead of «without a JSON answer».

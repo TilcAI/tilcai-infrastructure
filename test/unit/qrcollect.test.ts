@@ -101,7 +101,7 @@ test("baneco: field limits are checked before calling the bank", async () => {
   assert.equal(http.calls.length, 0);
 });
 
-test("baneco: expired token (401) logs in again once; responseCode ≠ 0 is a rejection; 5xx and bad logins are typed", async () => {
+test("baneco: generation 401 is uncertain and not retried; responseCode ≠ 0, 5xx and bad logins are typed", async () => {
   let logins = 0;
   let generates = 0;
   const http = router({
@@ -119,8 +119,11 @@ test("baneco: expired token (401) logs in again once; responseCode ≠ 0 is a re
     return original(u, i);
   }) as typeof fetch;
   const p = new BanecoProvider(BANECO, counting);
-  await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "rejected" && /12: Cuenta no habilitada/.test(e.message));
-  assert.equal(logins, 2, "one login, one after the 401");
+  await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "auth" && e.issuanceEffect === "unknown");
+  assert.equal(generates, 1, "the POST is not retried internally");
+  assert.equal(logins, 1);
+  await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "rejected" && e.issuanceEffect === "unknown" && /12: Cuenta no habilitada/.test(e.message));
+  assert.equal(logins, 2, "a distinct request can refresh the cleared token");
   await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "http" && e.httpStatus === 503);
 
   const bad = new BanecoProvider(BANECO, router({ "POST api/authentication/authenticate": () => ({ status: 401, body: { responseCode: 1, message: "Credenciales de autenticacion no validas." } }) }).impl);
@@ -227,7 +230,8 @@ function fake(id: ProviderId, o: { configured?: boolean; failIssue?: string[] | 
     configured: () => o.configured ?? true,
     async generate() {
       calls.generate++;
-      if (p.failing) throw new ProviderError(id, "http", `${id} is down`, 503);
+      // This fake models a pre-generation authentication failure, known not to issue.
+      if (p.failing) throw new ProviderError(id, "http", `${id} auth endpoint is down`, 503, "not-issued");
       return { providerRef: `${id}-${calls.generate}`, imageBase64: "iVBOR", expiresAt: null };
     },
     async status() {
@@ -273,7 +277,7 @@ test("fallback: it continues down the list until one provider issues, and record
   assert.deepEqual(q.attempts.map((x) => [x.provider, x.ok, x.kind ?? null]), [["baneco", false, "http"], ["atc-simple", false, "http"], ["atc-mld", true, null]]);
   const created = eventsOf(g.monitor.list({}), "qr.collection_created")[0]!;
   assert.equal(created.severity, "warning");
-  assert.match(created.summary, /tras fallar baneco, atc-simple/);
+  assert.match(created.summary, /tras un fallo sin emisión/);
 });
 
 test("fallback: unconfigured providers are skipped; with none left the error carries the attempts", async () => {
