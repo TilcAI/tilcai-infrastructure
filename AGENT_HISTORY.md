@@ -9651,3 +9651,17 @@ Sin push. La issue conserva sus pendientes de SEC-16/Core, migración, aprobaci�
 ### Salida
 
 SEC-04 (#64): la confianza en loopback deja de ser implícita. Nueva opción `TILCAI_DEV_LOOPBACK` (apagada por defecto, rechazada en mainnet) como único interruptor para: el operador legacy sin TILCAI_API_KEYS, el webhook del relayer sin RELAYER_WEBHOOK_SIGNING_KEY y el simulador del mock QR. `system.started` informa el modo y el entrypoint avisa del nuevo comportamiento. Tests: `dev-loopback.test.ts` (127.0.0.1, ::1, IPv4 en IPv6, petición remota por proxy local con X-Forwarded-For/X-Real-IP/Forwarded, prioridad de las claves, credencial inválida), mainnet rechaza la opción, y se actualizaron los tests que daban por hecha la confianza (el del vínculo transacción-desembolso usa ahora la notificación firmada). Comprobado que los tests fallan al quitar la condición en los tres sitios. Lint, typecheck y 329/329. Documentación: .env.example, README, api-endpoints, Postman, tenants, credenciales y organización. Depende de SEC-16 (#77) para mergear.
+
+## 2026-12-05T01:45:23Z · JHAMILCALI · Claude Sonnet 5.5
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> ok has lo que falta y abri lo que es la pr
+
+### Salida
+
+SEC-06 (#65) revalidada sobre main actualizado (995d2b2, con SEC-16 y SEC-04 ya integradas): merge sin conflictos, typecheck y lint limpios, 359/359 pruebas. Evidencia y runbook actualizados (SEC-16 cerrada; migración 12 pendiente de renumerar a 16 si el PR #76 entra primero). Se abre la PR con la política pendiente de aprobación. Siguen pendientes y no se afirman como hechos: aprobación de producto/finanzas, revisión de @SaulChoque y @OmarQV, validación de los bancos en sandbox, sincronización con Notion dev_docs (sin MCP conectado) y ajuste de los textos del monitor en tilcai-web.

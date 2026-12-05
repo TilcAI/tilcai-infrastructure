@@ -1,9 +1,9 @@
 # Conciliación del importe bancario en cobros QR (SEC-06 · R06)
 
-> **Estado al 2026-12-02 UTC: implementado y probado localmente; SEC-06 sigue pendiente de cierre.**
-> Faltan SEC-16 o un acuerdo de integración, aprobación de las políticas de producto/finanzas,
-> revisión de @SaulChoque y @OmarQV y sincronización con Notion dev_docs. No hubo pagos ni consultas a bancos reales ni despliegues.
-> La evidencia local no acredita una mitigación desplegada. [Comandos, resultados y límites](evidence/sec06-2026-12-02.md).
+> **Estado al 2026-12-05 UTC: implementado y probado localmente (revalidado sobre `main` con SEC-16 y SEC-04); SEC-06 sigue pendiente de cierre.**
+> SEC-16 ya está integrada (#77). Faltan la aprobación de las políticas de producto/finanzas,
+> la revisión de @SaulChoque y @OmarQV, la validación de los bancos en sandbox y la sincronización con Notion dev_docs. No hubo pagos ni consultas a bancos reales ni despliegues.
+> La evidencia local no acredita una mitigación desplegada. [Comandos, resultados y límites](evidence/sec06-2026-12-02.md), con la revalidación del 2026-12-05.
 
 ## Qué fallaba
 
@@ -134,7 +134,7 @@ volver al binario anterior restablecería la interpretación insegura de `PAID`.
 `test/unit/qrcollect.test.ts` cubre los escenarios anteriores y añade conflictos persistentes, referencias vacías,
 centavos no enteros/seguros, worker/webhook concurrentes, respuesta de cancelación atrasada, rollback de pago y resumen,
 aislamiento de tenants/proveedores, pagos tardíos, cierre y reapertura de SQLite, recuperación de migración y hora ausente con cobertura.
-La suite completa local pasa **346/346**, con typecheck y lint correctos; las 5 verificaciones TTL offline también pasan.
+La suite completa local pasa **346/346** (359/359 tras integrar `main` con SEC-16 y SEC-04, ver la evidencia), con typecheck y lint correctos; las 5 verificaciones TTL offline también pasan.
 Los 5 casos Python pasan sobre los mismos blobs HEAD exportados a Linux, evitando los CRLF del checkout Windows.
 Son resultados del entorno local preexistente, **no de una instalación limpia**: `npm ci --ignore-scripts --no-audit --no-fund`
 falló con `E401` al descargar Core privado. Ver [evidencia y comandos](evidence/sec06-2026-12-02.md).
@@ -150,10 +150,9 @@ falló con `E401` al descargar Core privado. Ver [evidencia y comandos](evidence
 - La separación de entorno usa las DB seleccionadas por `activeConfig`; `mainnet` exige una DB distinta y prohíbe el mock.
   Las filas QR no añaden un nuevo campo de entorno. No se deben compartir DB, credenciales ni namespace de referencias entre sandbox y banco real.
 - No une QR → vault ni activa desembolsos: sigue siendo decisión del consumidor, ahora con `reconciliation` como evidencia.
-- Dependencia HARD [SEC-16](https://github.com/TilcAI/tilcai-infrastructure/issues/75): leída por web pública; sigue abierta y requiere
-  lock/runtime canónicos, Core instalable sin parches locales, checks reproducibles y trazabilidad de imagen/configuración.
-  CI existente usa npm + `package-lock.json` + Node 24; `pnpm-lock.yaml` conserva referencias antiguas al Core hermano.
-  No se modifica ese contrato transversal aquí. La prueba limpia quedó bloqueada por acceso al paquete privado; tampoco se generó imagen/digest.
+- Dependencia HARD [SEC-16](https://github.com/TilcAI/tilcai-infrastructure/issues/75): integrada en `main` (PR #77, 2026-12-04). Su alcance
+  (runtime, lockfile, imágenes y Actions) no toca `qrcollect` ni las migraciones; esta rama se integró con ese `main` sin conflictos.
+  La instalación limpia con el Core publicado sigue sin probarse aquí: requiere el token de GitHub Packages, que esta sesión no tiene.
 - Revisión de @SaulChoque y @OmarQV, aprobación de políticas y PR: **pendientes**; no se ha publicado ni cerrado la issue.
 - Notion `dev_docs`: **pendiente**. No hay MCP de Notion conectado; se encontró el plugin pero está sin instalar/conectar.
   Una vez disponible, verificar el destino TilcAI/tilcai-infrastructure y actualizar la página existente antes de crear otra.
