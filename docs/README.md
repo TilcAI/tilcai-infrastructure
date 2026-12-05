@@ -16,6 +16,7 @@ Guías de referencia en español, revisadas el **1 de diciembre de 2026** a part
 | Autenticación de integraciones | [Decisión de auth](third-party-auth-plan.md), [credenciales implementadas](third-party-credentials.md), [tenants](../src/modules/tenants/README.md) |
 | Cuotas de patrocinio | [Política y reservas](sponsored-quota.md) |
 | Cobro QR | [Proveedores y fallback](qr-providers.md), [colección Postman](postman/README.md) |
+| Auditoría y datos sensibles | [SEC-15: auditoría, cifrado del pagador y retención](sec-15-auditoria-y-datos.md) |
 | Referencias de cambio | [FX BOB/USDC](exchange-rates.md) |
 | Piloto Solana | [Contrato Willfolks](solana-willfolks-pilot.md), [herramienta de calificación](../tools/solana/README.md) |
 | Contratos EVM/Soroban | [EVM](../contracts/evm/README.md), [Soroban](../contracts/soroban/README.md), [recuperación de despliegue](../contracts/soroban/DEPLOY_RECOVERY.md) |

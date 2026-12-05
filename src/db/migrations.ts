@@ -471,4 +471,25 @@ CREATE TABLE solana_issuances (
 );
 `,
   },
+  {
+    // SEC-15: append-only, hash-chained audit trail. 18 avoids the ordinals other open branches use (12-17); recheck before merging.
+    id: 18,
+    sql: `
+CREATE TABLE audit_log (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  action TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('REQUESTED','ACCEPTED','REJECTED','DENIED','DONE')),
+  actor TEXT NOT NULL CHECK (actor IN ('credential','anonymous','system')),
+  credential_id TEXT, credential_source TEXT, tenant_id TEXT, route TEXT, resource_id TEXT,
+  idempotency_key_hash TEXT, amount TEXT, asset TEXT, destination TEXT, receipt_id TEXT,
+  status INTEGER, reason_code TEXT, source_hash TEXT, repeated INTEGER NOT NULL DEFAULT 0,
+  prev_hash TEXT NOT NULL, hash TEXT NOT NULL UNIQUE
+);
+CREATE INDEX ix_audit_log_action ON audit_log(action, seq);
+CREATE INDEX ix_audit_log_credential ON audit_log(credential_id, seq);
+CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+`,
+  },
 ];

@@ -9461,3 +9461,18 @@ Explicación: @tilcai/core es un paquete privado de GitHub Packages; npm necesit
 ### Salida
 
 SEC-04 (#64): la confianza en loopback deja de ser implícita. Nueva opción `TILCAI_DEV_LOOPBACK` (apagada por defecto, rechazada en mainnet) como único interruptor para: el operador legacy sin TILCAI_API_KEYS, el webhook del relayer sin RELAYER_WEBHOOK_SIGNING_KEY y el simulador del mock QR. `system.started` informa el modo y el entrypoint avisa del nuevo comportamiento. Tests: `dev-loopback.test.ts` (127.0.0.1, ::1, IPv4 en IPv6, petición remota por proxy local con X-Forwarded-For/X-Real-IP/Forwarded, prioridad de las claves, credencial inválida), mainnet rechaza la opción, y se actualizaron los tests que daban por hecha la confianza (el del vínculo transacción-desembolso usa ahora la notificación firmada). Comprobado que los tests fallan al quitar la condición en los tres sitios. Lint, typecheck y 329/329. Documentación: .env.example, README, api-endpoints, Postman, tenants, credenciales y organización. Depende de SEC-16 (#77) para mergear.
+
+## 2026-12-05T04:30:00Z · JHAMILCALI · Claude Sonnet 5.5
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-15-audit-data-minimization
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> 1 toma la mejeor deccion ,2 que este cifrado,3 que este enmascarado, 4 solo operador, 5 me gusta la deccion que tomaste, mandale en la pr para que decida por saul pero por el momento hasla con la cadena de hashes pero que de el visto bueno saul, y que sea TILCAI_API_KEYS pero preguntale a saul si esta bien  si tomamos bien esa decicon  o que cambis se tiene que hace, y lo que necesitas velo del repo y del notion si hay y esta pr hasla en una rama aparte de main
+> realiza pero las instruciones que te di y has el pr para esa issue
+
+### Salida
+
+SEC-15 (#74) implementada en una rama aparte desde main (995d2b2): lista blanca del monitor y limpieza de secretos por forma, errores normalizados, registro de auditoría append-only con cadena de hashes (migración 18) que atribuye cada orden de desembolso a la credencial antes de ejecutarla y audita los 401/403 agrupados, lectura solo operador, datos del pagador del QR cifrados con TILCAI_DATA_KEYS (obligatoria en mainnet), payer_account enmascarada y retención configurable (180 días por defecto). 342/342 pruebas, typecheck y lint limpios; 2 de las pruebas nuevas fallan al desactivar la lista blanca o el hook. Pendientes y no afirmados como hechos: recibo (SEC-07), revalidar tras el PR #76, cifrar la tabla de pagos de SEC-06, decisiones de @SaulChoque y @OmarQV, validación legal del plazo, CI Linux y Notion dev_docs (sin MCP conectado).

@@ -14,6 +14,7 @@ import { registerAccountRoutes } from "./accounts-routes.ts";
 import type { VaultDisbursement } from "../../modules/vault/domain.ts";
 import type { VaultDisbursementService } from "../../modules/vault/service.ts";
 import { Throttle } from "../../modules/monitor/service.ts";
+import { scrubText } from "../../shared/scrub.ts";
 import { QR_WEBHOOK_PREFIX, registerQrCollectRoutes } from "../../modules/qrcollect/routes.ts";
 import { QR_MOCK_PREFIX, registerQrMock } from "../../modules/qrsimple/routes.ts";
 import { systemClock } from "../../shared/clock.ts";
@@ -67,7 +68,7 @@ function requirementOf(method: string, path: string): { scope: TenantScope | nul
   if (path === "/v1/auth/context") return { scope: null, operator: false };
   if (path === "/v1/accounts" || path.startsWith("/v1/accounts/")) return { scope: method === "GET" || method === "HEAD" ? "accounts:read" : "accounts:write", operator: false };
   const operator =
-    ["/v1/vault", "/v1/monitor", "/v1/relayer"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
+    ["/v1/vault", "/v1/monitor", "/v1/relayer", "/v1/audit"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
     path === "/v1/qr/providers" ||
     path.startsWith("/v1/dev/") ||
     (path.startsWith("/v1/qr/") && path.endsWith("/simulate-payment"));
@@ -98,6 +99,24 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
     app.log.warn(devLoopback ? "TILCAI_API_KEYS empty: TILCAI_DEV_LOOPBACK makes this host the operator, unauthenticated" : "TILCAI_API_KEYS empty: only issued tenant keys authenticate");
   }
 
+  // SEC-15: a refusal is recorded once per window per credential (or source) and route; the ones held back are counted in the next row.
+  const denials = new Throttle(systemClock);
+  const auditDenied = (req: FastifyRequest, status: 401 | 403, caller?: Caller) => {
+    try {
+      const route = `${req.method} ${req.routeOptions?.url ?? "unmatched"}`;
+      const source = ctx.audit.sourceHash(req.ip);
+      const pass = denials.pass(`${status}|${caller?.key?.id ?? source}|${route}`);
+      if (!pass) return;
+      ctx.audit.record({
+        action: "auth.denied", outcome: "DENIED", actor: caller ? "credential" : "anonymous", credentialId: caller?.key?.id ?? null,
+        credentialSource: caller?.key?.source ?? null, tenantId: caller?.tenantId ?? null, route, status,
+        reasonCode: status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN", source, repeated: pass.suppressed,
+      });
+    } catch (e) {
+      req.log.error({ err: scrubText(e instanceof Error ? e.message : String(e), { hex: true }) }, "audit record failed");
+    }
+  };
+
   app.addHook("onRequest", async (req, reply) => {
     const path = req.url.split("?", 1)[0]!;
     // These authenticate on their own: the relayer signs its webhooks and the QR mock speaks
@@ -108,12 +127,66 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
     let caller: Caller | undefined = known ? { tenantId: known.tenant.id, scopes: known.scopes, ...(known.key ? { key: known.key } : {}) } : undefined;
     // Development, and only when asked for (TILCAI_DEV_LOOPBACK): without operator keys, this host is the operator.
     if (!caller && devLoopback && req.headers.authorization === undefined && keys.length === 0 && isLoopback(req.ip)) caller = { tenantId: LEGACY_TENANT_ID, scopes: TENANT_SCOPES };
-    if (!caller) return send(reply, 401, { error: new DomainError("UNAUTHENTICATED").contract });
+    if (!caller) {
+      auditDenied(req, 401);
+      return send(reply, 401, { error: new DomainError("UNAUTHENTICATED").contract });
+    }
     const need = requirementOf(req.method, path);
     if ((need.operator && caller.tenantId !== LEGACY_TENANT_ID) || (need.scope !== null && !caller.scopes.includes(need.scope))) {
+      auditDenied(req, 403, caller);
       return send(reply, 403, { error: new DomainError("FORBIDDEN").contract });
     }
     callers.set(req, caller);
+  });
+
+  // SEC-15: who ordered each payout. The order is recorded BEFORE the handler runs and the request is refused if the record
+  // cannot be stored; the outcome is added when the answer is sent. `receiptId` stays empty until SEC-07 defines the receipt.
+  const auditedAction = (req: FastifyRequest): "vault.disburse" | "vault.reconcile" | null => {
+    if (req.method !== "POST") return null;
+    const route = req.routeOptions?.url;
+    return route === "/v1/vault/disbursements" ? "vault.disburse" : route === "/v1/vault/disbursements/:id/reconcile" ? "vault.reconcile" : null;
+  };
+  const audited = new WeakMap<FastifyRequest, "vault.disburse" | "vault.reconcile">();
+  const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : null);
+  const orderOf = (req: FastifyRequest, action: string) => {
+    const caller = callers.get(req)!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const idem = req.headers["idempotency-key"];
+    return {
+      action, actor: "credential" as const, credentialId: caller.key?.id ?? null, credentialSource: caller.key?.source ?? "dev-loopback", tenantId: caller.tenantId,
+      route: `${req.method} ${req.routeOptions?.url}`, idempotencyKey: typeof idem === "string" ? idem : null,
+      amount: str(body.amount), asset: str(body.network), destination: str(body.to), source: ctx.audit.sourceHash(req.ip),
+      resourceId: (req.params as { id?: string } | undefined)?.id ?? null,
+    };
+  };
+  app.addHook("preHandler", async (req, reply) => {
+    const action = auditedAction(req);
+    if (!action || !callers.has(req)) return;
+    try {
+      ctx.audit.record({ ...orderOf(req, action), outcome: "REQUESTED" });
+      audited.set(req, action);
+    } catch (e) {
+      req.log.error({ err: scrubText(e instanceof Error ? e.message : String(e), { hex: true }) }, "audit record failed: order refused");
+      return send(reply, 503, { error: new DomainError("SERVICE_UNAVAILABLE").contract });
+    }
+  });
+  app.addHook("onSend", async (req, reply, payload) => {
+    const action = audited.get(req);
+    if (!action) return payload;
+    let id: string | null = null;
+    let code: string | null = null;
+    try {
+      const j = JSON.parse(String(payload)) as { disbursement?: { id?: string }; error?: { code?: string } };
+      id = j.disbursement?.id ?? null;
+      code = j.error?.code ?? null;
+    } catch { /* not JSON: the status still says what happened */ }
+    try {
+      const order = orderOf(req, action);
+      ctx.audit.record({ ...order, resourceId: id ?? order.resourceId, outcome: reply.statusCode < 400 ? "ACCEPTED" : "REJECTED", status: reply.statusCode, reasonCode: code });
+    } catch (e) {
+      req.log.error({ err: scrubText(e instanceof Error ? e.message : String(e), { hex: true }) }, "audit outcome not recorded");
+    }
+    return payload;
   });
   const tenantOf = (req: FastifyRequest): TenantId => {
     const caller = callers.get(req);
@@ -138,18 +211,21 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof DomainError) {
-      req.log.info({ code: err.contract.code, detail: err.detail }, "domain error");
-      if (err.httpStatus >= 500) announceFailure(req, err.httpStatus, err.contract.code, err.detail);
-      return send(reply, err.httpStatus, { error: err.contract, ...(err.detail && err.httpStatus < 500 ? { detail: err.detail } : {}) });
+      // SEC-15: a provider or library message can echo a credential; what is logged, announced or returned is scrubbed.
+      const detail = err.detail ? scrubText(err.detail, { hex: true }) : undefined;
+      req.log.info({ code: err.contract.code, detail }, "domain error");
+      if (err.httpStatus >= 500) announceFailure(req, err.httpStatus, err.contract.code, detail);
+      return send(reply, err.httpStatus, { error: err.contract, ...(detail && err.httpStatus < 500 ? { detail } : {}) });
     }
-    if (err instanceof PasskeyFormatError) return send(reply, 400, { error: new DomainError("INVALID_INPUT").contract, detail: err.message });
+    if (err instanceof PasskeyFormatError) return send(reply, 400, { error: new DomainError("INVALID_INPUT").contract, detail: scrubText(err.message, { hex: true }) });
     if (err instanceof z.ZodError) {
       return send(reply, 400, { error: new DomainError("INVALID_INPUT").contract, detail: err.issues.map((i) => i.path.join(".") || i.message).join("; ").slice(0, 300) });
     }
     if ((err as { statusCode?: number }).statusCode === 400 || (err as { code?: string }).code === "FST_ERR_CTP_INVALID_JSON_BODY") {
       return send(reply, 400, { error: new DomainError("INVALID_INPUT").contract });
     }
-    req.log.error({ err }, "unhandled error");
+    const e = err instanceof Error ? err : new Error(String(err));
+    req.log.error({ err: { name: e.name, message: scrubText(e.message, { hex: true }), stack: e.stack ? scrubText(e.stack, { hex: true }) : undefined } }, "unhandled error");
     announceFailure(req, 500, "INTERNAL_ERROR");
     return send(reply, 500, { error: new DomainError("INTERNAL_ERROR").contract });
   });
@@ -398,6 +474,20 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
     const { service, disbursement } = vaultOfDisbursement(req.params.id);
     const d = await service.step(disbursement);
     return send(reply, 200, { disbursement: publicDisbursement(d), links: txLink(d) });
+  });
+
+  // ── SEC-15: the audit trail, for the operator only (checked here too: the raw-path map above is not the only guard) ──
+  const operatorOnly = (req: FastifyRequest) => {
+    if (tenantOf(req) !== LEGACY_TENANT_ID) throw new DomainError("FORBIDDEN");
+  };
+  app.get("/v1/audit", async (req, reply) => {
+    operatorOnly(req);
+    const q = z.object({ after: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(500).optional(), action: z.string().max(60).optional() }).parse(req.query);
+    return send(reply, 200, { entries: ctx.audit.list(q), head: ctx.audit.head() });
+  });
+  app.get("/v1/audit/verify", async (req, reply) => {
+    operatorOnly(req);
+    return send(reply, 200, { ...ctx.audit.verify(), head: ctx.audit.head() });
   });
 
   app.get("/v1/relayer/status", async (_req, reply) => {
