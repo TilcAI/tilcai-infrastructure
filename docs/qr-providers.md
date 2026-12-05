@@ -1,12 +1,14 @@
 # Cobro con QR: proveedores y fallback
 
-> Estado al 2026-10-15, rama `feat/qr-providers-fallback`. Probado contra los **sandbox** de Banco
+> Actualización local SEC-12 del 2026-12-05: reserva durable y fallback solo con certeza de no emisión; [runbook](qr-concurrency.md). Pendiente de revisión/integración.
+>
+> Evidencia histórica al 2026-10-15, rama `feat/qr-providers-fallback`. Probado contra los **sandbox** de Banco
 > Económico y de Red Enlace ATC: se emiten, consultan y (Baneco) cancelan QR. **No se probó un pago
 > real o simulado** de punta a punta: ninguno de los dos sandbox expone, en lo que recibimos, un
 > pagador de prueba (ver «Lo que falta»).
 
 TilcAI tiene una pasarela de QR de cobro (`/v1/qr`) que emite un QR bancario con un **proveedor
-principal** y, si este falla, continúa con los **proveedores de respaldo** de la lista, en orden.
+principal** y, si se acredita que no emitió, continúa con los **proveedores de respaldo** de la lista, en orden.
 Es independiente del mock de Vendis (`/mock/vendis`, ver README): el mock sigue sirviendo la API de
 Vendis a quien ya integró contra ella, y además es un proveedor más de la pasarela.
 
@@ -15,7 +17,7 @@ Vendis a quien ya integró contra ella, y además es un proveedor más de la pas
 ```
 quien cobra ── POST /v1/qr {amount, description, reference?} ──▶ pasarela
                                                                    │  QR_PROVIDERS = baneco, atc-simple, atc-mld
-                                                                   ├─▶ baneco       ✗ (falla)  ─┐ registra el intento
+                                                                   ├─▶ baneco       ✗ (no emitió) ─┐ registra el intento
                                                                    ├─▶ atc-simple   ✓ emite     ◀┘
                                                                    └─▶ (atc-mld no se pregunta)
               ◀── 201 {id, provider:"atc-simple", qr_image, attempts:[…]} ─
@@ -29,15 +31,12 @@ Reglas:
    confirmación del pago van siempre a ese proveedor; el fallback solo existe al emitir.
 2. **Orden = rol.** El primero de `QR_PROVIDERS` es el principal; los demás, respaldo. Uno sin
    credenciales se omite (`skipped: not-configured`).
-3. **Cualquier fallo al emitir pasa al siguiente:** red, tiempo agotado (`QR_PROVIDER_TIMEOUT_MS`),
-   HTTP 4xx/5xx, credenciales rechazadas, rechazo de negocio (`responseCode ≠ 0`, `success:false`)
-   o respuesta sin QR. Cada intento queda en `attempts` (proveedor, `ok`, `kind`, `error`, `ms`).
+3. **Fallback solo con certeza de no emisión:** un fallo del login previo o una validación local pueden permitir el siguiente proveedor. Timeout, red, HTTP 4xx/5xx, rechazo de negocio y respuesta inválida del endpoint de generación son inciertos mientras no se certifique su ausencia de efectos. Se bloquea la operación (`409 QR_ISSUANCE_UNCERTAIN`); no se repite el POST ni se prueba otro banco. Cada intento queda persistido; `error` usa mensajes normalizados, sin copiar la respuesta bancaria.
 4. **Cortacircuito.** Un proveedor con `QR_PROVIDER_BREAKER_THRESHOLD` (3) fallos seguidos se enfría
    `QR_PROVIDER_COOLDOWN_SECONDS` (60 s): pasa al final de la lista, no se descarta. Si todos están
    fríos, se preguntan igual — una caída no se vuelve apagón. Un éxito limpia la cuenta.
-5. **Sin proveedor que pueda.** `502 ALL_PROVIDERS_FAILED` con todos los `attempts`, y el evento
-   `qr.provider_failed` (error) en el tablero.
-6. **Idempotencia.** Con `reference` (tu número de pedido), pedir dos veces devuelve el mismo QR.
+5. **Proveedores agotados sin emisión.** `502 ALL_PROVIDERS_FAILED` (o `503 NO_PROVIDER` si la lista está vacía), persistido para ese pedido, y evento `qr.provider_failed` cuando el monitor puede registrarlo. Su replay no reintenta emisión.
+6. **Idempotencia.** Con `reference`, el mismo pedido normalizado devuelve el mismo QR; otro payload produce `409 REFERENCE_CONFLICT`. Una emisión en curso devuelve `409 QR_ISSUANCE_IN_PROGRESS` con `Retry-After: 2`; una referencia histórica sin huella devuelve `409 LEGACY_REFERENCE`. [Contrato y recuperación](qr-concurrency.md).
 7. **Una caída del proveedor al consultar no cambia el estado guardado**; se anota y se reintenta.
 8. **El webhook es solo una pista.** Nunca se marca pagado por lo que dice el cuerpo: se pregunta al
    proveedor (`statusQR` / `verify`). Un QR que el banco aún da por pendiente un minuto después de su
@@ -60,7 +59,7 @@ consultan**. Está prohibido en mainnet. `GET /health` informa `qr: {mode, provi
 | | |
 | --- | --- |
 | Certificación | `https://apimktdesa.baneco.com.bo/ApiGateway/` (`BANECO_BASE_URL`) |
-| Autenticación | `POST api/authentication/authenticate` `{userName, password}` → JWT (`token`); luego `Authorization: Bearer <token>`. El token dura ~30 min: se cachea y se renueva al expirar o ante un 401 |
+| Autenticación | `POST api/authentication/authenticate` `{userName, password}` → JWT (`token`); luego `Authorization: Bearer <token>`. El token dura ~30 min: se cachea y se renueva al expirar. Un 401 permite renovar/reintentar una consulta; generación no se repite automáticamente |
 | Cifrado | **AES-256-CBC**, relleno PKCS#7, resultado = base64(IV de 16 bytes ‖ cifrado), IV aleatorio por mensaje. La `password` y `accountCredit` van cifradas. Verificado con el vector de la especificación (clave `40A3…8629`, texto `1234`) |
 | Emitir | `POST api/qrsimple/generateQR` |
 | Estado | `GET api/qrsimple/v2/statusQR/{qrId}` → `statusQrCode`: `0` pendiente, `1` pagado (con `payment[]`), `9` anulado |

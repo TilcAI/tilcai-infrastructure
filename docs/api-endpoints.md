@@ -366,7 +366,13 @@ Scope `payments`. Cuerpo estricto:
 
 Fuera de mainnet puede incluir `provider=baneco|atc-simple|atc-mld|mock` para forzar uno sin fallback; en mainnet se rechaza con 400. **201**, incluso cuando `reference` devuelve colección existente, e incluye imagen.
 
-`reference` se reutiliza por tenant sin comparar importe/descripción nuevos: repetir una referencia no renegocia ni valida equivalencia de todos los campos. Sin reference no hay idempotencia garantizada por header. El primer proveedor disponible emite; fallos prueban siguientes y se conservan intentos.
+**SEC-12:** `reference` reserva una operación durable por tenant antes de emitir. Se compara una huella versionada de importe, moneda, descripción, TTL, flags y selección de proveedor normalizados. El replay equivalente devuelve **201** con el mismo cobro; cambios producen **409 REFERENCE_CONFLICT**. Los parámetros omitidos se comparan con los defaults guardados originalmente. Sin reference, cada llamada es un pedido nuevo: no hay deduplicación por header ni por ID de operación.
+
+**409 QR_ISSUANCE_IN_PROGRESS** incluye `error.operation_id` y `Retry-After: 2`; repetir la misma referencia. **409 QR_ISSUANCE_UNCERTAIN** conserva la reserva y requiere conciliación, sin fallback ni reemisión automática. Un `IN_FLIGHT` con más de cinco minutos se explica como incierto, sin liberar la operación ni impedir que su propietario original termine de persistir una respuesta válida.
+
+**409 LEGACY_REFERENCE** incluye `error.collection_id` del tenant cuando una referencia anterior carece de hash verificable; consultar el cobro por ID. **503 STORAGE_ERROR** normaliza fallos locales y conserva la reserva si el envío pudo ocurrir. **502 ALL_PROVIDERS_FAILED** o **503 NO_PROVIDER** quedan persistidos para esa operación: su replay no vuelve a emitir. Un fallo del monitor posterior al commit conserva **201**; no se garantiza la entrega del evento.
+
+Solo se prueba el siguiente proveedor cuando el adaptador acredita que no hubo emisión (p. ej., fallo del login previo a generación). Timeout, 4xx/5xx o respuesta inválida de generación se consideran inciertos; Baneco y ATC no repiten internamente el POST por 401/403. Esto cambia el fallback anterior. Los errores de emisión muestran mensajes fijos, sin copiar el cuerpo bancario. Contrato completo, recuperación y límites: [SEC-12](qr-concurrency.md). Las rutas de desarrollo usan el mismo control; el enum público de estados de cobro se mantiene.
 
 ### 27. GET `/v1/qr`
 
