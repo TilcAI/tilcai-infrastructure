@@ -88,6 +88,8 @@ export class ProviderError extends Error {
 
 export interface Collection {
   id: string;
+  /** Internal financial revision, independent of the polling timestamp. */
+  version: number;
   tenantId: string;
   /** The caller's own reference (their order number), if any. */
   reference: string | null;

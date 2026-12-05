@@ -57,17 +57,18 @@ export class SqliteCollectionRepository implements CollectionRepository {
     return map(this.db.prepare("SELECT * FROM qr_collections WHERE provider = ? AND provider_ref = ?").get(provider, providerRef));
   }
 
-  private save(c: Collection): void {
-    this.db
+  private save(c: Collection, expectedVersion: number): void {
+    const result = this.db
       .prepare(
         `UPDATE qr_collections SET status = ?, status_message = ?, expires_at = ?, attempts_json = ?, paid_amount_cents = ?, paid_at = ?,
            payer_name = ?, payer_bank = ?, payer_account = ?, bank_reference = ?, updated_at = ?, checked_at = ?,
-           bank_status = ?, reconciliation = ?, reconciliation_note = ? WHERE id = ?`,
+           bank_status = ?, reconciliation = ?, reconciliation_note = ?, version = version + 1 WHERE id = ? AND version = ? AND status = 'PENDING'`,
       )
       .run(
         c.status, c.statusMessage, c.expiresAt, JSON.stringify(c.attempts), c.paidAmountCents, c.paidAt, c.payerName, c.payerBank, c.payerAccount,
-        c.bankReference, c.updatedAt, c.checkedAt, c.bankStatus, c.reconciliation, c.reconciliationNote, c.id,
+        c.bankReference, c.updatedAt, c.checkedAt, c.bankStatus, c.reconciliation, c.reconciliationNote, c.id, expectedVersion,
       );
+    if (Number(result.changes) !== 1) throw new Error("collection transition lost its expected version; transaction rolled back");
   }
 
   settle(collectionId: string, s: ProviderStatus, nowIso: string): CollectionUpdate {
@@ -79,6 +80,7 @@ export class SqliteCollectionRepository implements CollectionRepository {
       const r = reconcile({ expectedCents: c.amountCents, bankState: s.state, receivedCents, unusable: s.payments.length - usable.length, conflicts });
       const next: Collection = {
         ...c,
+        version: c.version + 1,
         bankStatus: s.state,
         reconciliation: r.state,
         reconciliationNote: r.note,
@@ -86,11 +88,11 @@ export class SqliteCollectionRepository implements CollectionRepository {
         paidAmountCents: receivedCents > 0 ? receivedCents : null,
         ...(last ? { paidAt: last.paidAt, payerName: last.payerName, payerBank: last.payerBank, payerAccount: last.payerAccount, bankReference: last.bankReference } : {}),
         status: r.state === "COVERED" ? "PAID" : s.state === "PAID" || s.state === "PENDING" ? "PENDING" : s.state,
-        checkedAt: nowIso,
-        updatedAt: nowIso,
+        checkedAt: c.checkedAt && c.checkedAt > nowIso ? c.checkedAt : nowIso,
+        updatedAt: c.updatedAt > nowIso ? c.updatedAt : nowIso,
       };
       if (next.status === "PENDING" && Date.parse(c.expiresAt) + 60_000 < Date.parse(nowIso)) next.status = "EXPIRED";
-      this.save(next);
+      this.save(next, c.version);
       return { previous: c, collection: next };
     });
   }
@@ -104,8 +106,8 @@ export class SqliteCollectionRepository implements CollectionRepository {
     return tx(this.db, () => {
       const c = this.get(collectionId)!;
       if (c.status !== "PENDING") return { previous: c, collection: c };
-      const next: Collection = { ...c, status: "CANCELLED", bankStatus: "CANCELLED", updatedAt: nowIso, checkedAt: nowIso };
-      this.save(next);
+      const next: Collection = { ...c, version: c.version + 1, status: "CANCELLED", bankStatus: "CANCELLED", updatedAt: c.updatedAt > nowIso ? c.updatedAt : nowIso, checkedAt: c.checkedAt && c.checkedAt > nowIso ? c.checkedAt : nowIso };
+      this.save(next, c.version);
       return { previous: c, collection: next };
     });
   }
@@ -164,6 +166,7 @@ function map(row: unknown): Collection | undefined {
   const r = row as Record<string, any>;
   return {
     id: r.id,
+    version: Number(r.version),
     tenantId: r.tenant_id,
     reference: r.reference,
     provider: r.provider,

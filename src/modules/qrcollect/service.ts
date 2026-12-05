@@ -160,7 +160,7 @@ export class QrCollectionService {
       const summary: Attempt = { provider: p.id, ok: true, ms: Date.now() - t0 };
       const at = stamp();
       const c: Collection = {
-        id: `qrc_${randomBytes(10).toString("hex")}`, tenantId: request.tenantId, reference: request.reference,
+        id: `qrc_${randomBytes(10).toString("hex")}`, version: 0, tenantId: request.tenantId, reference: request.reference,
         provider: p.id, providerRef: qr.providerRef, providerReference: claim.providerReference,
         amountCents: payload.amountCents, currency: payload.currency, description: payload.description,
         singleUse: payload.singleUse, modifyAmount: payload.modifyAmount, status: "PENDING", bankStatus: "PENDING",

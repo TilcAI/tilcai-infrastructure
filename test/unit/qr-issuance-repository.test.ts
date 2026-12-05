@@ -10,7 +10,7 @@ const now = "2026-12-05T02:10:08.000Z";
 const defaults = { ttlSeconds: 900, singleUse: true, modifyAmount: false };
 const input = { tenantId: "tenant-a", reference: "order-1", amount: "12.50", description: "Compra" };
 function collection(claim: IssuanceClaim): Collection {
-  return { id: "qrc_test", tenantId: input.tenantId, reference: input.reference, provider: claim.provider, providerRef: "bank-1", providerReference: claim.providerReference, amountCents: 1250, currency: "BOB", description: "Compra", singleUse: true, modifyAmount: false, status: "PENDING", bankStatus: "PENDING", reconciliation: "NONE", reconciliationNote: null, statusMessage: null, expiresAt: "2026-12-05T03:00:00.000Z", imageBase64: "qr", attempts: [{ provider: claim.provider, ok: true, ms: 1 }], paidAmountCents: null, paidAt: null, payerName: null, payerBank: null, payerAccount: null, bankReference: null, createdAt: now, updatedAt: now, checkedAt: null };
+  return { id: "qrc_test", version: 0, tenantId: input.tenantId, reference: input.reference, provider: claim.provider, providerRef: "bank-1", providerReference: claim.providerReference, amountCents: 1250, currency: "BOB", description: "Compra", singleUse: true, modifyAmount: false, status: "PENDING", bankStatus: "PENDING", reconciliation: "NONE", reconciliationNote: null, statusMessage: null, expiresAt: "2026-12-05T03:00:00.000Z", imageBase64: "qr", attempts: [{ provider: claim.provider, ok: true, ms: 1 }], paidAmountCents: null, paidAt: null, payerName: null, payerBank: null, payerAccount: null, bankReference: null, createdAt: now, updatedAt: now, checkedAt: null };
 }
 
 test("SEC-12: canonical request compares normalized money and stored defaults, and rejects changes", () => {

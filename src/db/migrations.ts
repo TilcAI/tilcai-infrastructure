@@ -517,6 +517,9 @@ CREATE TABLE qr_collection_payments (
     id: 17,
     sql: `
 ALTER TABLE qr_collections ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+CREATE TRIGGER trg_qr_collection_terminal BEFORE UPDATE OF status ON qr_collections
+WHEN OLD.status IN ('PAID','CANCELLED','EXPIRED','ERROR') AND NEW.status != OLD.status
+BEGIN SELECT RAISE(ABORT, 'QR terminal state is immutable'); END;
 CREATE TABLE qr_issuance_requests (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,

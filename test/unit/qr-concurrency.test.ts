@@ -189,3 +189,54 @@ test("SEC-12: bank adapters never replay generation on 401/403 and classify logi
     await assert.rejects(auth.generate({ reference: "123", amountCents: 1250, currency: "BOB", description: "test", expiresAt: new Date(Date.now() + 900_000), singleUse: true, modifyAmount: false }), (e: unknown) => e instanceof ProviderError && e.issuanceEffect === "not-issued");
   }
 });
+
+test("SEC-12: cancellation wins over late status responses without regressing terminal state", async () => {
+  for (const state of ["PENDING", "PAID"] as const) {
+    const p = provider(); let closed = 0; let paid = 0;
+    const h = harness([p], { emit(e) { if (e.type === "qr.collection_closed") closed++; if (e.type === "qr.collection_paid") paid++; } });
+    try {
+      const q = await h.service.create(input);
+      const late = deferred<Awaited<ReturnType<QrProvider["status"]>>>(); p.status = () => late.promise;
+      const polling = h.make().get(input.tenantId, q.id);
+      const cancelled = await h.service.cancel(input.tenantId, q.id);
+      assert.deepEqual([cancelled.status, cancelled.version], ["CANCELLED", 1]);
+      late.resolve({ state, message: null, payments: state === "PAID" ? [{ amountCents: 1250, bankReference: "late", paidAt: null, payerName: null, payerBank: null, payerAccount: null }] : [] });
+      const kept = await polling;
+      assert.deepEqual([kept.status, kept.bankStatus, kept.version], ["CANCELLED", "CANCELLED", 1]);
+      assert.equal(closed, 1); assert.equal(paid, 0);
+      assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM qr_collection_payments").get()!.n, 0, "late payments retain SEC-06's manual reconciliation policy");
+      assert.throws(() => h.db.prepare("UPDATE qr_collections SET status = 'PENDING' WHERE id = ?").run(q.id), /terminal state is immutable/);
+    } finally { h.db.close(); }
+  }
+});
+
+test("SEC-12: failed versioned update rolls back money and can be recomputed on the next poll", async () => {
+  const p = provider(); const h = harness([p]);
+  try {
+    const q = await h.service.create(input);
+    p.status = async () => ({ state: "PAID", message: null, payments: [{ amountCents: 1250, bankReference: "once", paidAt: null, payerName: null, payerBank: null, payerAccount: null }] });
+    h.db.exec("CREATE TRIGGER ignore_transition BEFORE UPDATE ON qr_collections WHEN NEW.status = 'PAID' BEGIN SELECT RAISE(IGNORE); END;");
+    await assert.rejects(h.service.get(input.tenantId, q.id), /expected version/);
+    assert.equal(h.repo.get(q.id)!.version, 0);
+    assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM qr_collection_payments").get()!.n, 0);
+    h.db.exec("DROP TRIGGER ignore_transition");
+    const paid = await h.service.get(input.tenantId, q.id);
+    assert.deepEqual([paid.status, paid.version, paid.paidAmountCents], ["PAID", 1, 1250]);
+    assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM qr_collection_payments").get()!.n, 1);
+  } finally { h.db.close(); }
+});
+
+test("SEC-12: polling timestamps remain monotonic without discarding newly observed money", async () => {
+  const p = provider(); const h = harness([p]);
+  try {
+    const q = await h.service.create(input);
+    const future = "2026-12-05T02:20:08.000Z";
+    h.repo.markChecked(q.id, future);
+    assert.equal(h.repo.get(q.id)!.version, 0, "poll bookkeeping does not claim a financial revision");
+    const first = h.repo.settle(q.id, { state: "PENDING", message: null, payments: [{ amountCents: 500, bankReference: "a", paidAt: null, payerName: null, payerBank: null, payerAccount: null }] }, "2026-12-05T02:11:08.000Z").collection;
+    const second = h.repo.settle(q.id, { state: "PENDING", message: null, payments: [{ amountCents: 750, bankReference: "b", paidAt: null, payerName: null, payerBank: null, payerAccount: null }] }, "2026-12-05T02:10:58.000Z").collection;
+    assert.deepEqual([first.checkedAt, second.checkedAt], [future, future]);
+    assert.equal(second.updatedAt, first.updatedAt);
+    assert.deepEqual([second.status, second.version, second.paidAmountCents], ["PAID", 2, 1250]);
+  } finally { h.db.close(); }
+});
