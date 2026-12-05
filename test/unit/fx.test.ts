@@ -169,10 +169,28 @@ test("strict FX policy requires explicit bands, metadata and revision and is off
   const policy = { FX_INTEGRITY_POLICY: JSON.stringify(integrity) };
   assert.throws(() => loadEnv(policy), /FX_FALLBACKS/);
   const fallback = { id: "backup", url: "https://example.test/feed", upstreams: ["market-two"] };
-  assert.deepEqual(loadEnv({ ...policy, FX_FALLBACKS: JSON.stringify([fallback]) }).FX_INTEGRITY_POLICY, integrity);
+  const withPrimary = { ...policy, FX_BOLIVIA_P2P_API_KEY: "synthetic", FX_FALLBACKS: JSON.stringify([fallback]) };
+  assert.deepEqual(loadEnv(withPrimary).FX_INTEGRITY_POLICY, integrity);
   for (const invalid of [{ ...integrity, minRate: "invalid" }, { ...integrity, maxRate: "1" }, { ...integrity, maxDeviationBps: 0.5 }]) {
     assert.throws(() => loadEnv({ FX_INTEGRITY_POLICY: JSON.stringify(invalid), FX_FALLBACKS: JSON.stringify([fallback]) }), /FX_INTEGRITY_POLICY/);
   }
   const http = new NormalizedHttpFxProvider("backup", { ...fallback, url: "https://EXAMPLE.test./foo", apiKey: "", timeoutMs: 100 });
   assert.deepEqual(http.origins, ["market-two", "host:example.test"]);
+});
+
+test("strict FX refuses to start with sources that cannot corroborate its first configured provider", () => {
+  const policy = { FX_INTEGRITY_POLICY: JSON.stringify(integrity) };
+  const first = { id: "primary", url: "https://primary.test/latest", upstreams: ["market-one"] };
+  const second = { id: "corroborator", url: "https://corroborator.test/latest", upstreams: ["market-two"] };
+  for (const providers of [
+    [first],
+    [first, { ...second, url: "https://PRIMARY.test./same-origin" }],
+    [first, { ...second, upstreams: first.upstreams }],
+    [first, { ...second, upstreams: undefined }],
+  ]) {
+    assert.throws(() => loadEnv({ ...policy, FX_FALLBACKS: JSON.stringify(providers) }), /FX_FALLBACKS/);
+  }
+  assert.throws(() => loadEnv({ ...policy, FX_BOLIVIA_P2P_API_KEY: "synthetic",
+    FX_FALLBACKS: JSON.stringify([{ ...second, upstreams: ["binance"] }]) }), /FX_FALLBACKS/);
+  assert.deepEqual(loadEnv({ ...policy, FX_FALLBACKS: JSON.stringify([first, second]) }).FX_INTEGRITY_POLICY, integrity);
 });

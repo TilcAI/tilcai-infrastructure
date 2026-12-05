@@ -28,6 +28,10 @@ export interface FxProvider {
   origins?: readonly string[];
   fetch(): Promise<FxSnapshot>;
 }
+
+export function haveIndependentFxOrigins(left?: readonly string[], right?: readonly string[]): boolean {
+  return Boolean(left?.length && right?.length && right.every((origin) => !left.includes(origin)));
+}
 export interface FxIntegrityPolicy {
   revision: string;
   minRate: string;
@@ -146,7 +150,7 @@ export class FxService {
       }
       if (exceedsBps(s.buyUsdcBob, s.sellUsdcBob, policy.maxSpreadBps)) this.integrityFailure("spread");
     }
-    if (!observations.some((s) => s.origins.every((origin) => !selected.origins.includes(origin)))) {
+    if (!observations.some((s) => haveIndependentFxOrigins(selected.origins, s.origins))) {
       this.integrityFailure("uncorroborated");
     }
     for (const [index, a] of observations.entries()) {

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
-import { fallbackConfig, httpsUrl, integrityConfig } from "../modules/fx/providers.ts";
+import { fallbackConfig, hasConfiguredFxCorroborator, httpsUrl, integrityConfig } from "../modules/fx/providers.ts";
 
 /** Process configuration. Validated once at startup; secrets are never logged. */
 const csv = z
@@ -272,7 +272,8 @@ const checked = schema.superRefine((env, ctx) => {
   need(!env.MONITOR_WEB_URL_MAINNET || env.MONITOR_WEB_SECRET_MAINNET.length >= 16, "MONITOR_WEB_SECRET_MAINNET", "16+ characters with MONITOR_WEB_URL_MAINNET");
   need(env.MONITOR_PENDING_MAX_DAYS >= env.MONITOR_RETENTION_DAYS, "MONITOR_PENDING_MAX_DAYS", "must be at least MONITOR_RETENTION_DAYS");
   if (env.FX_INTEGRITY_POLICY) {
-    need(env.FX_FALLBACKS.length > 0 && env.FX_FALLBACKS.every((p) => p.upstreams?.length), "FX_FALLBACKS", "strict FX requires declared economic upstreams for all fallback providers");
+    need(env.FX_FALLBACKS.every((p) => p.upstreams?.length) && hasConfiguredFxCorroborator(env), "FX_FALLBACKS",
+      "strict FX requires declared economic upstreams and an independent corroborator for the first configured provider");
   }
   need(!env.QR_MOCK_ENABLED || Boolean(env.QR_MOCK_EMAIL), "QR_MOCK_EMAIL", "required with QR_MOCK_ENABLED");
   need(!env.QR_MOCK_ENABLED || env.QR_MOCK_PASSWORD.length >= 8, "QR_MOCK_PASSWORD", "8+ characters with QR_MOCK_ENABLED");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FxService, RATE_SCALE, rateString, scaledRate, type FxProvider, type FxSnapshot, type IntegrityFailure } from "./service.ts";
+import { FxService, RATE_SCALE, haveIndependentFxOrigins, rateString, scaledRate, type FxProvider, type FxSnapshot, type IntegrityFailure } from "./service.ts";
 import type { Env } from "../../config/env.ts";
 
 export const httpsUrl = z.string().url().refine((s) => {
@@ -93,10 +93,22 @@ export class NormalizedHttpFxProvider implements FxProvider {
     return { ...s, source: this.id };
   }
 }
+function fxProviders(env: Env): FxProvider[] {
+  const fallbacks = env.FX_FALLBACKS.map((p) => new NormalizedHttpFxProvider(p.id, { ...p, timeoutMs: env.FX_TIMEOUT_MS }));
+  if (env.FX_INTEGRITY_POLICY && !env.FX_BOLIVIA_P2P_API_KEY) return fallbacks;
+  const primary = new BoliviaP2pProvider({ baseUrl: env.FX_BOLIVIA_P2P_URL, apiKey: env.FX_BOLIVIA_P2P_API_KEY,
+    spotUrls: env.FX_USDC_USDT_URLS, timeoutMs: env.FX_TIMEOUT_MS });
+  return [primary, ...fallbacks];
+}
+
+export function hasConfiguredFxCorroborator(env: Env): boolean {
+  const [primary, ...fallbacks] = fxProviders(env);
+  return fallbacks.some((fallback) => haveIndependentFxOrigins(primary?.origins, fallback.origins));
+}
+
 export function createFxService(env: Env, onIntegrityFailure?: (reason: IntegrityFailure) => void): FxService {
   return new FxService({
-    providers: [new BoliviaP2pProvider({ baseUrl: env.FX_BOLIVIA_P2P_URL, apiKey: env.FX_BOLIVIA_P2P_API_KEY, spotUrls: env.FX_USDC_USDT_URLS, timeoutMs: env.FX_TIMEOUT_MS }),
-      ...env.FX_FALLBACKS.map((p) => new NormalizedHttpFxProvider(p.id, { ...p, timeoutMs: env.FX_TIMEOUT_MS }))],
+    providers: fxProviders(env),
     cacheMs: env.FX_CACHE_SECONDS * 1000, maxAgeMs: env.FX_MAX_AGE_SECONDS * 1000,
     cooldownMs: env.FX_COOLDOWN_SECONDS * 1000, quoteTtlMs: env.FX_QUOTE_TTL_SECONDS * 1000,
     integrity: env.FX_INTEGRITY_POLICY, onIntegrityFailure,
