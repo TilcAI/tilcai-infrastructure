@@ -204,6 +204,23 @@ test("atc: verify states, payment data, and error bodies", async () => {
   assert.equal(AtcProvider.webhookReference({ numeroReferencia: 11198511 }), "11198511");
 });
 
+test("atc: issuance failures keep status and kind without returning arbitrary provider text", async () => {
+  const detail = "synthetic diagnostic text from an upstream";
+  for (const [status, kind, expected] of [
+    [422, "rejected", "HTTP 422: Error al generar QR"],
+    [429, "http", "HTTP 429: rate limited by the provider"],
+    [503, "http", "HTTP 503: Error al generar QR"],
+    [200, "rejected", "generate returned estado ERROR"],
+  ] as const) {
+    const adapter = new AtcProvider("simple", ATC, async (url) => String(url).includes("access-token")
+      ? Response.json({ access_token: "synthetic-token" })
+      : Response.json({ data: { estado: "ERROR", numeroReferencia: "fixture-ref", qr: "image", mensaje: detail }, message: detail,
+        errors: [{ code: detail, message: detail }] }, { status, headers: { "Retry-After": detail } }));
+    await assert.rejects(adapter.generate(REQ), (error: unknown) => error instanceof ProviderError
+      && error.kind === kind && error.message === expected);
+  }
+});
+
 // ── Gateway: fallback ───────────────────────────────────────────────────────
 
 /** A scriptable provider. */

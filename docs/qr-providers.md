@@ -158,6 +158,8 @@ El snippet de Nginx descarta el error log del callback de Baneco una vez selecci
 
 `node test/local/qr-webhook-nginx/verify.mjs` prueba el origen Nginx del túnel con un upstream simulado y sin red externa. Usa la imagen Nginx de prueba fijada por digest en el script. Comprueba que el callback recibe la credencial, que los estados `204` y `502` aparecen sin query en el access log y que la ruta `/health` conserva el diagnóstico de error.
 
+El adaptador ATC usa mensajes propios para fallos de emisión y mantiene el estado HTTP y la categoría de error. Los diagnósticos de emisión del proveedor pueden contener campos de la solicitud. Los logs de Fastify también redactan el paquete crudo de un error de protocolo.
+
 Estados: `PENDING`, `PAID` (con `payment{amount, paid_at, payer_name, payer_bank, payer_account,
 bank_reference}`), `CANCELLED`, `EXPIRED`, `ERROR`. Errores: `INVALID_INPUT` 400, `NOT_FOUND` 404,
 `UNSUPPORTED` 409, `ALL_PROVIDERS_FAILED`/`PROVIDER_ERROR` 502, `NO_PROVIDER` 503.

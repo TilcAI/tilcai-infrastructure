@@ -87,7 +87,7 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
   const app = Fastify({
     logger: {
       level: ctx.env.LOG_LEVEL,
-      redact: ["req.headers.authorization", "req.headers['idempotency-key']", "req.headers['x-tilcai-webhook']"],
+      redact: ["req.headers.authorization", "req.headers['idempotency-key']", "req.headers['x-tilcai-webhook']", "err.rawPacket"],
       serializers: {
         // Baneco uses a query credential. Log paths only, including for rejected callbacks.
         req: (req: FastifyRequest) => ({ method: req.method, url: req.url.split("?", 1)[0], host: req.host, remoteAddress: req.ip }),

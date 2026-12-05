@@ -87,6 +87,7 @@ export class AtcProvider implements QrProvider {
   }
 
   private async authed(method: string, path: string, json?: unknown): Promise<Record<string, unknown>> {
+    const issuing = method === "POST";
     for (let attempt = 0; ; attempt++) {
       const token = await this.bearer(attempt > 0);
       const { status, body, retryAfter } = await callJson(this.id, this.fetchImpl, this.url(path), {
@@ -101,13 +102,23 @@ export class AtcProvider implements QrProvider {
         },
         ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
         timeoutMs: this.c.timeoutMs,
+      }).catch((error: unknown) => {
+        if (issuing && error instanceof ProviderError && error.kind === "network") {
+          throw new ProviderError(this.id, "network", "ATC connection failed while issuing a QR");
+        }
+        throw error;
       });
       if ((status === 401 || status === 403) && attempt === 0) {
         this.session.token = null;
         continue;
       }
-      // The provider's rate limit: say so (and for how long) instead of «without a JSON answer».
-      if (status === 429) throw new ProviderError(this.id, "http", `HTTP 429: rate limited by the provider${retryAfter ? ` (retry after ${retryAfter})` : ""}`, 429);
+      const retryDelay = retryAfter && /^\d{1,9}$/.test(retryAfter) ? ` (retry after ${retryAfter} seconds)` : "";
+      if (status === 429) throw new ProviderError(this.id, "http", `HTTP 429: rate limited by the provider${retryDelay}`, 429);
+      // ATC receives the callback credential on issuance. Error payloads can echo request fields.
+      if (issuing && (status >= 400 || (isRecord(body) && body.success === false))) {
+        const kind = status >= 500 || !isRecord(body) ? "http" : status === 401 || status === 403 ? "auth" : "rejected";
+        throw new ProviderError(this.id, kind, `HTTP ${status}: Error al generar QR`, status);
+      }
       if (status >= 500) throw new ProviderError(this.id, "http", `HTTP ${status}${isRecord(body) && str(body.message) ? `: ${str(body.message)}` : ""}`.slice(0, 200), status);
       if (!isRecord(body)) throw new ProviderError(this.id, status >= 400 ? "http" : "invalid-response", `HTTP ${status} without a JSON answer`, status);
       if (status >= 400 || body.success === false) {
@@ -135,7 +146,7 @@ export class AtcProvider implements QrProvider {
     const ref = str(data.numeroReferencia);
     const image = str(data.qr);
     if (!ref || !image) throw new ProviderError(this.id, "invalid-response", "generate answered without numeroReferencia or qr");
-    if (str(data.estado) === "ERROR") throw new ProviderError(this.id, "rejected", `generate: ${str(data.mensaje) ?? "estado ERROR"}`);
+    if (str(data.estado) === "ERROR") throw new ProviderError(this.id, "rejected", "generate returned estado ERROR");
     const exp = str(data.fechaExpiracion);
     // "yyyy-MM-dd'T'HH:mm:ss" without a zone: Bolivia time. If it does not parse, our own computation stands.
     const parsed = exp && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(exp) ? new Date(Date.parse(`${exp}Z`) + 4 * 3_600_000) : null;
