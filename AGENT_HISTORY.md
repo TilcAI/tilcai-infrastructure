@@ -9773,3 +9773,17 @@ Puedes revisar el [plan actualizado](</C:/proyectos 2026/tilcAI/tilcai-infrastru
 La rama contiene `main` actualizado y SEC-06 como dependencia local. Siguen pendientes SEC-07, coordinación de migraciones, instalación limpia con Core publicado y sincronización con Notion.
 
 **Sin push ni PR.** Los cambios previos ajenos en entradas antiguas del historial quedaron sin commit.
+
+## 2026-12-05T03:03:26Z · JHAMILCALI · Claude Sonnet 5.5
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-12-qr-concurrency
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> si has lo necesario ya para que habras ya el pr y quede bien
+
+### Salida
+
+Revisión de SEC-12 (#71) contra su aceptación: typecheck y lint limpios y 377/377 pruebas; cumple emisión única concurrente, conflicto por referencia con payload distinto, respuesta antigua sin pisar estados terminales y fallback sin reemisión tras fallo de DB. Se restauró AGENT_HISTORY.md (el árbol de trabajo reescribía entradas antiguas) y se abre la PR apilada sobre SEC-06 (#79). Pendientes y no afirmados como hechos: SEC-07 (dependencia HARD), orden y renumeración de migraciones frente al PR #76, revisión de @SaulChoque y @OmarQV, CI Linux, instalación limpia con Core publicado y sincronización con Notion dev_docs.
