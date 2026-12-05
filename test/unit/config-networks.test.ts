@@ -54,6 +54,8 @@ test("live QR secrets are required per active bank and never selected from the o
   assert.throws(() => loadEnv(banks), /ATC_WEBHOOK_SECRET, BANECO_WEBHOOK_SECRET/);
   assert.throws(() => loadEnv(mainnetSource(testnet)), /ATC_WEBHOOK_SECRET_MAINNET, BANECO_WEBHOOK_SECRET_MAINNET/);
   assert.throws(() => loadEnv({ ...testnet, BANECO_WEBHOOK_SECRET: atc }), /BANECO_WEBHOOK_SECRET/);
+  assert.throws(() => loadEnv({ ...testnet, BANECO_PASSWORD: baneco }), /BANECO_WEBHOOK_SECRET/);
+  assert.throws(() => loadEnv({ ...testnet, BANECO_ENCRIPTION_KEY: atc }), /ATC_WEBHOOK_SECRET/);
   assert.throws(() => loadEnv(mainnetSource({ ...testnet, ATC_WEBHOOK_SECRET_MAINNET: baneco, BANECO_WEBHOOK_SECRET_MAINNET: mainnetBaneco })), /ATC_WEBHOOK_SECRET_MAINNET/);
   assert.deepEqual(activeQrWebhooks(loadEnv(testnet)), { atc, baneco });
   assert.deepEqual(activeQrWebhooks(loadEnv(mainnetSource({ ...testnet, ATC_WEBHOOK_SECRET_MAINNET: mainnetAtc, BANECO_WEBHOOK_SECRET_MAINNET: mainnetBaneco }))), { atc: mainnetAtc, baneco: mainnetBaneco });

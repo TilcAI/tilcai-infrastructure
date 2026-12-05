@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { CollectionError, ProviderError, type ProviderId, type QrProvider } from "../../src/modules/qrcollect/domain.ts";
 import { AtcProvider } from "../../src/modules/qrcollect/providers/atc.ts";
+import { execFileSync } from "node:child_process";
 import { BANECO_LIMITS, BanecoProvider } from "../../src/modules/qrcollect/providers/baneco.ts";
 import { MockProvider } from "../../src/modules/qrcollect/providers/mock.ts";
 import { registerQrCollectRoutes } from "../../src/modules/qrcollect/routes.ts";
@@ -508,4 +509,38 @@ test("bank webhook rotation and environment cutover accept only the active crede
       await app.close();
     }
   }
+});
+
+test("bank webhook credentials are absent from API request logs", () => {
+  const log = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { createAppContext } from "./src/app-context.ts";
+    import { buildServer } from "./src/apps/api/server.ts";
+    import { loadEnv } from "./src/config/env.ts";
+    const ctx = createAppContext("qr-webhook-logs", loadEnv({
+      DATABASE_PATH: ":memory:", ATC_CLIENT_ID: "fixture", ATC_CLIENT_SECRET: "fixture-client",
+      BANECO_USER: "fixture", BANECO_PASSWORD: "fixture-password", BANECO_ENCRIPTION_KEY: "fixture-encryption",
+      BANECO_PAYMENT_ACCOUNT: "fixture", ATC_WEBHOOK_SECRET: "fixture-atc-webhook-credential-valid-01",
+      BANECO_WEBHOOK_SECRET: "fixture-baneco-webhook-credential-valid-01",
+    }));
+    const app = buildServer(ctx);
+    try {
+      for (const [path, headers] of [
+        ["/v1/qr/webhooks/atc", { "x-tilcai-webhook": ctx.qrWebhook.atc }],
+        ["/v1/qr/webhooks/baneco?key=" + ctx.qrWebhook.baneco, {}],
+      ]) {
+        const response = await app.inject({ method: "POST", url: path, headers, payload: {} });
+        assert.equal(response.statusCode, 200);
+      }
+      const rejected = await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=fixture-rejected-credential", payload: {} });
+      assert.equal(rejected.statusCode, 401);
+    } finally {
+      await app.close();
+      ctx.resources.stop();
+      ctx.db.close();
+    }
+  `], { encoding: "utf8", timeout: 30_000 });
+  assert.doesNotMatch(log, /fixture-(?:atc-webhook|baneco-webhook|rejected-credential)/);
+  const paths = log.trim().split("\n").map((line) => JSON.parse(line).req?.url).filter(Boolean);
+  assert.deepEqual(paths, ["/v1/qr/webhooks/atc", "/v1/qr/webhooks/baneco", "/v1/qr/webhooks/baneco"]);
 });

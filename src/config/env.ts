@@ -278,10 +278,11 @@ const checked = schema.superRefine((env, ctx) => {
   need(!env.QR_MOCK_ENABLED || env.QR_MOCK_PASSWORD.length >= 8, "QR_MOCK_PASSWORD", "8+ characters with QR_MOCK_ENABLED");
   const fields = qrWebhookFields(env);
   const secrets = new Set<string>();
+  const bankCredentials = [env.ATC_CLIENT_SECRET, env.BANECO_PASSWORD, env.BANECO_ENCRIPTION_KEY];
   for (const field of ["ATC_WEBHOOK_SECRET", "BANECO_WEBHOOK_SECRET", "ATC_WEBHOOK_SECRET_MAINNET", "BANECO_WEBHOOK_SECRET_MAINNET"] as const) {
     const value = env[field];
     if (!value) continue;
-    need(!secrets.has(value) && value !== env.ATC_CLIENT_SECRET, field, "must be an independent webhook secret");
+    need(!secrets.has(value) && !bankCredentials.includes(value), field, "must be an independent webhook secret");
     secrets.add(value);
   }
   const enabled = enabledQrBanks(env);
