@@ -21,6 +21,16 @@ Rama `feat/jose-dec04-integration` sobre `origin/main` en `995d2b2282cbcc8f0f010
 - `npm ci --ignore-scripts` limpio y la etapa `deps` del `deploy/Dockerfile` llegaron al artefacto privado `@tilcai/core@0.1.0` y fallaron con 401. Para la validación offline se instalaron las demás dependencias con el lockfile en un volumen temporal y se copió el paquete 0.1.0 instalado localmente, sin enlazar al checkout de Core. Queda pendiente verificar una descarga limpia del tarball con acceso al registro y construir la imagen canónica.
 - Revisión focalizada del diff sobre la base. Las credenciales se seleccionan por ambiente y banco. FX usa aritmética decimal exacta y devuelve 503 ante anomalías en modo estricto. La traducción Stellar deja intacto el compromiso Authority v1. La restauración Redis se comprobó con datos sintéticos y el control de acceso deniega comandos administrativos. Falta la revisión independiente de Saúl y Omar.
 
+### Continuación local
+
+| Issue | Commit y archivos | Evidencia adicional |
+|---|---|---|
+| SEC-03 #63 | `1ce4b39` · configuración y pruebas QR. `59c5b4b` · `deploy/server/nginx/tilcai-proxy.conf` y `test/local/qr-webhook-nginx/verify.mjs`. | El arranque rechaza reutilizar credenciales bancarias. La API excluye secretos de cabecera y query en los logs. Nginx 1.28.3 conserva el envío de la credencial al upstream y registra `204`/`502` sin query. La ruta de control conserva sus errores. Quedan por comprobar el proxy desplegado y las capas anteriores a la ruta. |
+| SEC-14 #73 | `9163281` · configuración, adaptadores y pruebas FX. | Con la política activa, la primera fuente configurada necesita un corroborador distinto por host y origen económico declarado. Sin Bolivia P2P, se verifica el primer fallback. La política sigue inactiva por defecto. |
+| SEC-11 #70 | `1ab9715` · `test/local/relayer-redis/verify.mjs` y runbook. | Redis rechazó arrancar con un AOF truncado en una copia sintética. Luego recuperó estado y cola desde el respaldo intacto. La validación de extremo a extremo con el Relayer fijado y el restore conjunto con SQLite siguen pendientes. |
+
+La suite actual pasó lint, typecheck y **345/345** unitarios con red deshabilitada y Core 0.1.0 instalado. Las verificaciones adicionales de Nginx y Redis pasaron por separado. `origin/main` sigue en `995d2b2282cb`. SEC-01 #61 y el PR #76 siguen abiertos.
+
 ### Publicación pendiente
 
 Usar referencias a las cinco issues y los commits anteriores en un PR borrador. Mantener las issues abiertas hasta sus respectivos criterios de cierre. Conservar este checkpoint como evidencia para Notion dev_docs. Antes de habilitar cambios operativos, resolver las dependencias y adjuntar los resultados de las pruebas pendientes.

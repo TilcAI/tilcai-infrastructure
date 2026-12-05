@@ -9501,3 +9501,27 @@ Dejé los cinco issues en la rama local `feat/jose-dec04-integration`, basada en
 **Validación integral.** Pasaron lint, typecheck, **343/343 unitarios**, las dos suites Soroban de **5/5** y el smoke de salud del backend compilado. La instalación limpia y el build de la imagen canónica quedaron bloqueados por el `401` de GitHub Packages para Core 0.1.0. Las pruebas offline usaron la copia local instalada de ese paquete.
 
 Todo quedó local. El checkpoint reúne los archivos afectados, los riesgos residuales y la propuesta de PR con evidencia preparada para Notion dev_docs. [CHECKPOINT.md](E:/propioJOSE/stellar/tilcai-audit/tilcai-infrastructure/CHECKPOINT.md)
+
+## 2026-12-05T00:51:11Z · joseemen11 · Codex (GPT-6)
+
+- **Sesión:** 01a2431c-8a5a-7490-b204-91c169215c76
+- **Rama:** feat/jose-dec04-integration
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> continua porfa
+
+### Salida
+
+Continué en `feat/jose-dec04-integration` y dejé cuatro commits locales adicionales.
+
+| Issue | Avance verificado |
+|---|---|
+| **SEC-03 #63** | La API rechaza reutilizar credenciales bancarias como secretos de webhook. Verifiqué que la API y el Nginx local omiten los secretos de los logs. El callback Baneco conservó el envío de la credencial y registró `204` y `502` sin el query. `1ce4b39`, `59c5b4b` |
+| **SEC-14 #73** | El modo estricto rechaza al arrancar si la primera fuente configurada carece de un corroborador independiente. La política sigue desactivada por defecto hasta que se aprueben fuentes y umbrales. `9163281` |
+| **SEC-11 #70** | Redis rechazó arrancar con una copia sintética truncada del AOF y recuperó el estado y la cola desde el respaldo intacto. Sigue pendiente la prueba con el binario fijado del Relayer y el restore conjunto con SQLite de SEC-01. `1ab9715` |
+
+Pasaron **345/345 unitarios**, lint, typecheck y las pruebas aisladas de Nginx y Redis. N-08 sigue pendiente de las dependencias de compilación y de la verificación autorizada del bytecode. N-15 sigue pendiente del acuerdo de integración con Core.
+
+Todo quedó local. Actualicé el checkpoint con la evidencia y los pendientes. [CHECKPOINT.md](E:/propioJOSE/stellar/tilcai-audit/tilcai-infrastructure/CHECKPOINT.md)
