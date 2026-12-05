@@ -1,2 +1,4 @@
 # Dos ramas que añaden entradas al historial se combinan sin conflicto.
 AGENT_HISTORY.md merge=union
+deploy/server/redis-entrypoint.sh text eol=lf
+test/local/cctp-router-positive/prepare.sh text eol=lf

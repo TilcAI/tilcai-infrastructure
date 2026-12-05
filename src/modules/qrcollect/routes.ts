@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { QR_WEBHOOK_HEADER } from "../../config/env.ts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { TenantId } from "../tenants/ports.ts";
@@ -76,7 +77,7 @@ export function registerQrCollectRoutes(
   o: {
     service: QrCollectionService;
     tenantOf: (req: FastifyRequest) => TenantId;
-    webhook: { header: string; secret: string };
+    webhook: { atc: string; baneco: string };
     mock: QrSimpleMock | null;
     /** Registers the development-only endpoint. False in mainnet. */
     dev: boolean;
@@ -188,8 +189,8 @@ export function registerQrCollectRoutes(
 
   // ── Provider webhooks ─────────────────────────────────────────────────────
   app.post(`${QR_WEBHOOK_PREFIX}atc`, async (req, reply) => {
-    const presented = req.headers[o.webhook.header];
-    if (typeof presented !== "string" || !safeEqual(presented, o.webhook.secret)) return send(reply, 401, { error: { code: "UNAUTHENTICATED" } });
+    const presented = req.headers[QR_WEBHOOK_HEADER];
+    if (!o.webhook.atc || typeof presented !== "string" || !safeEqual(presented, o.webhook.atc)) return send(reply, 401, { error: { code: "UNAUTHENTICATED" } });
     const ref = AtcProvider.webhookReference(req.body);
     if (!ref) return send(reply, 200, { received: true, matched: false });
     // Both ATC providers share the confirmation URL: the reference belongs to whichever issued it.
@@ -199,7 +200,7 @@ export function registerQrCollectRoutes(
 
   app.post(`${QR_WEBHOOK_PREFIX}baneco`, async (req, reply) => {
     const key = (req.query as { key?: unknown }).key;
-    if (typeof key !== "string" || !safeEqual(key, o.webhook.secret)) return send(reply, 401, { responseCode: 1, message: "No autorizado" });
+    if (!o.webhook.baneco || typeof key !== "string" || !safeEqual(key, o.webhook.baneco)) return send(reply, 401, { responseCode: 1, message: "No autorizado" });
     const payment = (req.body as { payment?: { qrId?: unknown } } | null)?.payment;
     const ref = typeof payment?.qrId === "string" ? payment.qrId : null;
     if (ref) await service.onNotification("baneco", ref);

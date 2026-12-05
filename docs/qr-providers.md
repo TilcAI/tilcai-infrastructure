@@ -143,6 +143,23 @@ webhooks se autentican con su propio secreto.
 | POST | `/v1/qr/webhooks/atc` | Cabecera `x-tilcai-webhook: <secreto>`; cuerpo con `numeroReferencia` |
 | POST | `/v1/qr/webhooks/baneco?key=<secreto>` | `{payment:{qrId,…}}`; responde `{responseCode:0}` |
 
+### Credenciales de notificación y rotación (SEC-03)
+
+| Banco | Testnet | Mainnet | Transporte |
+|---|---|---|---|
+| Red Enlace ATC Simple/MLD | `ATC_WEBHOOK_SECRET` | `ATC_WEBHOOK_SECRET_MAINNET` | Cabecera `x-tilcai-webhook` que ATC recibe al emitir el QR y devuelve al notificar |
+| Banco Económico | `BANECO_WEBHOOK_SECRET` | `BANECO_WEBHOOK_SECRET_MAINNET` | Parámetro `key` en la URL HTTPS registrada con el banco |
+
+Cada banco live seleccionado y configurado requiere su secreto al arrancar, incluso si usa polling. El formato acepta 32–128 caracteres base64url sin relleno. Generar 32 bytes aleatorios nuevos por banco y ambiente con el gestor de secretos. El arranque rechaza reutilizar el secreto de cliente ATC, la contraseña de Baneco o su clave de cifrado como credencial de notificación. Si dos procesos tienen configuraciones independientes, comparar la separación en el gestor, ya que la aplicación solo puede comparar los valores visibles en su propio proceso. Los mocks y los bancos deshabilitados no autentican callbacks. Conservar la confirmación consultada al banco como fuente del estado del QR.
+
+Para migrar o rotar en una ventana acordada, inventariar los QR pendientes y verificar que polling recupera sus estados antes del cambio. Preparar las nuevas credenciales independientes y actualizar la URL Baneco registrada con el banco sin copiarla a tickets, trazas ni comandos que impriman secretos. Usar `ATC_WEBHOOK_URL_MAINNET` para un override de URL en el Compose mainnet. En el corte, reiniciar todas las réplicas del ambiente con la misma configuración y emitir QR nuevos con la nueva clave ATC. Las notificaciones de QR ATC emitidos antes del corte tendrán la clave anterior y se recuperan por consulta. Comprobar pendientes y reconciliar por identificador. La API acepta únicamente la clave activa. Si falla el corte, mantener polling y corregir la configuración con credenciales separadas.
+
+El snippet de Nginx descarta el error log del callback de Baneco una vez seleccionada la ruta. Los códigos de estado y de upstream se conservan en el access log sin query. Validar la configuración efectiva del proxy y del APM antes de habilitar el callback. Esa comprobación debe abarcar también los errores que ocurren antes de seleccionar la ruta en Nginx y cualquier otra capa que reciba el query. [Directiva `error_log` de Nginx](https://nginx.org/en/docs/ngx_core_module.html#error_log)
+
+`node test/local/qr-webhook-nginx/verify.mjs` prueba el origen Nginx del túnel con un upstream simulado y sin red externa. Usa la imagen Nginx de prueba fijada por digest en el script. Comprueba que el callback recibe la credencial, que los estados `204` y `502` aparecen sin query en el access log y que la ruta `/health` conserva el diagnóstico de error.
+
+El adaptador ATC usa mensajes propios para fallos de emisión y mantiene el estado HTTP y la categoría de error. Los diagnósticos de emisión del proveedor pueden contener campos de la solicitud. Los logs de Fastify también redactan el paquete crudo de un error de protocolo.
+
 Estados: `PENDING`, `PAID` (con `payment{amount, paid_at, payer_name, payer_bank, payer_account,
 bank_reference}`), `CANCELLED`, `EXPIRED`, `ERROR`. Errores: `INVALID_INPUT` 400, `NOT_FOUND` 404,
 `UNSUPPORTED` 409, `ALL_PROVIDERS_FAILED`/`PROVIDER_ERROR` 502, `NO_PROVIDER` 503.

@@ -5,6 +5,24 @@
     { "authorityV1": "stellar:mainnet", "operational": "stellar:pubnet" }
   ],
   "v1CommitmentGolden": "sha256:325433ec7a8961514346784af28b83cc1678544c14d7db4fadc7aba5469d7eba",
+  "syntheticApproval": {
+    "publicKeySpkiBase64": "MCowBQYDK2VwAyEAf3R7Z70/5jwqc2c53+QBVtYiNHNG5w9o9RwXinXOVTc=",
+    "idempotencyKey": "n15-purchase-demo-01",
+    "approvedAt": "2026-10-02T11:01:00.000Z",
+    "expiresAt": "2026-10-02T11:10:00.000Z",
+    "cases": [
+      {
+        "network": "stellar:testnet",
+        "commitment": "sha256:cc0b7aa7764ffb6b8f2772b38d0aebc01b4332520cbaa7134964e6f048ced097",
+        "signatureBase64": "5lZcz5CRFjzrLtIZrBlx8dG9XQF04dflsBwv5da3SRdPIWIYU1sP2GkdHqTfMhSi9EYqtAT3AFeRwGJo7ziUAw=="
+      },
+      {
+        "network": "stellar:mainnet",
+        "commitment": "sha256:325433ec7a8961514346784af28b83cc1678544c14d7db4fadc7aba5469d7eba",
+        "signatureBase64": "xibY6XxlCVWu2x+9m0IBrStI1YpY/6lw1TdzgrcUKrPBbFd1sgSIC4S3/UgYqTKWR76qU3GOblgbvUeUPRmoAA=="
+      }
+    ]
+  },
   "v1Intent": {
     "schema": "tilcai-intent-v1",
     "id": "intent_demo",

@@ -10,6 +10,11 @@
 # already there (a mounted volume or secret), it is used as is.
 set -eu
 
+if [ "${REPOSITORY_STORAGE_TYPE:-in-memory}" = "redis" ] && [ -z "${STORAGE_ENCRYPTION_KEY:-}" ]; then
+  echo 'relayer: configure STORAGE_ENCRYPTION_KEY before starting persistent repositories.' >&2
+  exit 78
+fi
+
 keystore=/app/config/keys/local-signer.json
 evm_mainnet_keystore=/app/config/keys/evm-mainnet-signer.json
 stellar_mainnet_keystore=/app/config/keys/stellar-mainnet-signer.json

@@ -1,0 +1,53 @@
+name: Focused integration validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/focused-integration-validation.yml'
+      - 'test/local/cctp-router-positive/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cctp-positive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Run CCTP router positive controls without networking
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/cctp-positive.XXXXXX")
+          bash test/local/cctp-router-positive/prepare.sh "$scratch"
+          docker run --rm --network none --mount "type=bind,source=$scratch,target=/suite" \
+            node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f \
+            bash -euc '
+              /suite/forge --version
+              /suite/solc --version
+              /suite/forge test --offline --root /suite/evm --use /suite/solc --color never \
+                --match-contract "^TilcaiCctpRouter(V2)?Test$" \
+                --match-test "^test_relayer_submits_(payer|the_account)_signature_and_burns[(][)]$" > /tmp/results || { cat /tmp/results; exit 1; }
+              cat /tmp/results
+              grep -F "[PASS] test_relayer_submits_payer_signature_and_burns()" /tmp/results
+              grep -F "[PASS] test_relayer_submits_the_account_signature_and_burns()" /tmp/results
+            '
+  relayer-image-access:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check authorized access to the exact Relayer image
+        env:
+          GHCR_READ_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-check.XXXXXX")
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          docker pull ghcr.io/tilcai/tilcai-relayer@sha256:6597cecc21a0b6eea2337b3d5bbc652468abe14dbcb8d60ce8b40574f572841e

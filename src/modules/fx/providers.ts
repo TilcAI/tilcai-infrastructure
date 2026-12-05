@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FxService, RATE_SCALE, rateString, scaledRate, type FxProvider, type FxSnapshot } from "./service.ts";
+import { FxService, RATE_SCALE, haveIndependentFxOrigins, rateString, scaledRate, type FxProvider, type FxSnapshot, type IntegrityFailure } from "./service.ts";
 import type { Env } from "../../config/env.ts";
 
 export const httpsUrl = z.string().url().refine((s) => {
@@ -7,8 +7,22 @@ export const httpsUrl = z.string().url().refine((s) => {
   return u.protocol === "https:" && !u.username && !u.password && !u.hash;
 }, "HTTPS without URL credentials required");
 export const fallbackConfig = z.array(z.object({
-  id: z.string().regex(/^[a-z0-9-]{1,40}$/), url: httpsUrl, apiKey: z.string().default(""),
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/).refine((id) => id !== "bolivia-p2p"),
+  url: httpsUrl, apiKey: z.string().default(""),
+  upstreams: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).min(1).max(8).optional(),
 })).max(5).refine((a) => new Set(a.map((p) => p.id)).size === a.length, "duplicate provider IDs");
+
+const rateBound = z.string().refine((value) => {
+  try { scaledRate(value); return true; } catch { return false; }
+}, { message: "invalid rate bound", abort: true });
+const bps = z.number().int().nonnegative();
+export const integrityConfig = z.strictObject({
+  revision: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+  minRate: rateBound, maxRate: rateBound,
+  maxSpreadBps: bps, maxDeviationBps: bps, maxChangeBps: bps,
+}).refine((policy) => scaledRate(policy.minRate) <= scaledRate(policy.maxRate), "inverted rate bounds");
+
+const hostOrigin = (url: string) => `host:${new URL(url).hostname.replace(/\.$/, "")}`;
 
 async function getJson(url: string, key: string, timeoutMs: number, fetchImpl: typeof fetch): Promise<unknown> {
   const res = await fetchImpl(url, {
@@ -45,6 +59,9 @@ const spotSchema = z.object({ symbol: z.literal("USDCUSDT"), price: decimal });
 
 export class BoliviaP2pProvider implements FxProvider {
   readonly id = "bolivia-p2p";
+  get origins() {
+    return ["bolivia-p2p", "binance", hostOrigin(this.d.baseUrl), ...this.d.spotUrls.map(hostOrigin)];
+  }
   constructor(private readonly d: { baseUrl: string; apiKey: string; spotUrls: string[]; timeoutMs: number; fetchImpl?: typeof fetch }) {}
   async fetch(): Promise<FxSnapshot> {
     if (!this.d.apiKey) throw new Error("provider unconfigured");
@@ -55,7 +72,7 @@ export class BoliviaP2pProvider implements FxProvider {
       try {
         const spot = spotSchema.parse(await getJson(url, "", this.d.timeoutMs, fetchImpl));
         usdcUsdt = scaledRate(spot.price); break;
-      } catch { /* independent transport fallback; never a parity constant */ }
+      } catch { /* redundant transport for the same spot market */ }
     }
     if (!usdcUsdt) throw new Error("USDC/USDT price unavailable");
     return {
@@ -67,17 +84,33 @@ export class BoliviaP2pProvider implements FxProvider {
   }
 }
 export class NormalizedHttpFxProvider implements FxProvider {
-  constructor(readonly id: string, private readonly d: { url: string; apiKey: string; timeoutMs: number; fetchImpl?: typeof fetch }) {}
+  constructor(readonly id: string, private readonly d: { url: string; apiKey: string; timeoutMs: number; upstreams?: string[]; fetchImpl?: typeof fetch }) {}
+  get origins() {
+    return this.d.upstreams?.length ? [...new Set(this.d.upstreams), hostOrigin(this.d.url)] : undefined;
+  }
   async fetch(): Promise<FxSnapshot> {
     const s = snapshotSchema.parse(await getJson(this.d.url, this.d.apiKey, this.d.timeoutMs, this.d.fetchImpl ?? fetch));
     return { ...s, source: this.id };
   }
 }
-export function createFxService(env: Env): FxService {
+function fxProviders(env: Env): FxProvider[] {
+  const fallbacks = env.FX_FALLBACKS.map((p) => new NormalizedHttpFxProvider(p.id, { ...p, timeoutMs: env.FX_TIMEOUT_MS }));
+  if (env.FX_INTEGRITY_POLICY && !env.FX_BOLIVIA_P2P_API_KEY) return fallbacks;
+  const primary = new BoliviaP2pProvider({ baseUrl: env.FX_BOLIVIA_P2P_URL, apiKey: env.FX_BOLIVIA_P2P_API_KEY,
+    spotUrls: env.FX_USDC_USDT_URLS, timeoutMs: env.FX_TIMEOUT_MS });
+  return [primary, ...fallbacks];
+}
+
+export function hasConfiguredFxCorroborator(env: Env): boolean {
+  const [primary, ...fallbacks] = fxProviders(env);
+  return fallbacks.some((fallback) => haveIndependentFxOrigins(primary?.origins, fallback.origins));
+}
+
+export function createFxService(env: Env, onIntegrityFailure?: (reason: IntegrityFailure) => void): FxService {
   return new FxService({
-    providers: [new BoliviaP2pProvider({ baseUrl: env.FX_BOLIVIA_P2P_URL, apiKey: env.FX_BOLIVIA_P2P_API_KEY, spotUrls: env.FX_USDC_USDT_URLS, timeoutMs: env.FX_TIMEOUT_MS }),
-      ...env.FX_FALLBACKS.map((p) => new NormalizedHttpFxProvider(p.id, { ...p, timeoutMs: env.FX_TIMEOUT_MS }))],
+    providers: fxProviders(env),
     cacheMs: env.FX_CACHE_SECONDS * 1000, maxAgeMs: env.FX_MAX_AGE_SECONDS * 1000,
     cooldownMs: env.FX_COOLDOWN_SECONDS * 1000, quoteTtlMs: env.FX_QUOTE_TTL_SECONDS * 1000,
+    integrity: env.FX_INTEGRITY_POLICY, onIntegrityFailure,
   });
 }

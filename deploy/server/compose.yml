@@ -2,20 +2,17 @@ name: tilcai
 services:
   redis:
     image: redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
-    command:
-    - redis-server
-    - --appendonly
-    - 'yes'
-    - --save
-    - '60'
-    - '1'
+    entrypoint: [/bin/sh, /usr/local/bin/tilcai-redis-entrypoint.sh]
+    environment:
+      RELAYER_REDIS_PASSWORD: ${RELAYER_REDIS_PASSWORD:?set the dedicated Redis credential}
+      RELAYER_REDIS_MAXMEMORY: ${RELAYER_REDIS_MAXMEMORY:?set the Redis memory budget}
     volumes:
     - redis-data:/data
+    - ./redis-entrypoint.sh:/usr/local/bin/tilcai-redis-entrypoint.sh:ro
+    tmpfs: [/run/tilcai-redis:mode=0700]
+    networks: [relayer-storage]
     healthcheck:
-      test:
-      - CMD
-      - redis-cli
-      - ping
+      test: [CMD-SHELL, "redis-cli ping 2>&1 | grep -q '^NOAUTH '"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -34,15 +31,16 @@ services:
       API_KEY: ${RELAYER_API_KEY:?set RELAYER_API_KEY in deploy/.env}
       KEYSTORE_PASSPHRASE: ${KEYSTORE_PASSPHRASE:?set KEYSTORE_PASSPHRASE in deploy/.env}
       KEYSTORE_JSON_B64: ${KEYSTORE_JSON_B64:?set KEYSTORE_JSON_B64 in deploy/.env}
-      REDIS_URL: redis://redis:6379
-      REPOSITORY_STORAGE_TYPE: ${REPOSITORY_STORAGE_TYPE:-in-memory}
-      STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY:-}
-      RESET_STORAGE_ON_START: ${RESET_STORAGE_ON_START:-false}
+      REDIS_URL: redis://relayer:${RELAYER_REDIS_PASSWORD:?set the dedicated Redis credential}@redis:6379
+      REPOSITORY_STORAGE_TYPE: redis
+      STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY:?set the Relayer storage encryption key}
+      RESET_STORAGE_ON_START: "false"
       WEBHOOK_SIGNING_KEY: ${WEBHOOK_SIGNING_KEY:?set WEBHOOK_SIGNING_KEY in deploy/.env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       redis:
         condition: service_healthy
+    networks: [default, relayer-storage]
     ports:
     - 127.0.0.1:${RELAYER_PORT:-8080}:8080
     healthcheck:
@@ -70,6 +68,7 @@ services:
       FX_BOLIVIA_P2P_URL: ${FX_BOLIVIA_P2P_URL:-https://155.181.158.36/bolivia-p2p-rates}
       FX_BOLIVIA_P2P_API_KEY: ${FX_BOLIVIA_P2P_API_KEY:-}
       FX_FALLBACKS: ${FX_FALLBACKS:-[]}
+      FX_INTEGRITY_POLICY: ${FX_INTEGRITY_POLICY:-}
       FX_USDC_USDT_URLS: ${FX_USDC_USDT_URLS:-https://data-api.binance.vision/api/v3/ticker/price?symbol=USDCUSDT,https://api.binance.com/api/v3/ticker/price?symbol=USDCUSDT}
       FX_TIMEOUT_MS: ${FX_TIMEOUT_MS:-3000}
       FX_CACHE_SECONDS: ${FX_CACHE_SECONDS:-30}
@@ -159,6 +158,9 @@ services:
       ATC_ESTABLISHMENT_NAME: ${ATC_ESTABLISHMENT_NAME:-TilcAI}
       ATC_WEBHOOK_URL: ${ATC_WEBHOOK_URL:-}
       ATC_WEBHOOK_SECRET: ${ATC_WEBHOOK_SECRET:-}
+      BANECO_WEBHOOK_SECRET: ${BANECO_WEBHOOK_SECRET:-}
+      ATC_WEBHOOK_SECRET_MAINNET: ${ATC_WEBHOOK_SECRET_MAINNET:-}
+      BANECO_WEBHOOK_SECRET_MAINNET: ${BANECO_WEBHOOK_SECRET_MAINNET:-}
       LITESTREAM_REPLICA_URL: ${LITESTREAM_REPLICA_URL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
@@ -190,3 +192,7 @@ services:
 volumes:
   redis-data: null
   tilcai-data: null
+
+networks:
+  relayer-storage:
+    internal: true

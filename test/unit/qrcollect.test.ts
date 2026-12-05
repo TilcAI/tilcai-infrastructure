@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { CollectionError, ProviderError, type ProviderId, type QrProvider } from "../../src/modules/qrcollect/domain.ts";
-import { AtcProvider, deriveWebhookSecret } from "../../src/modules/qrcollect/providers/atc.ts";
+import { AtcProvider } from "../../src/modules/qrcollect/providers/atc.ts";
+import { execFileSync } from "node:child_process";
 import { BANECO_LIMITS, BanecoProvider } from "../../src/modules/qrcollect/providers/baneco.ts";
 import { MockProvider } from "../../src/modules/qrcollect/providers/mock.ts";
 import { registerQrCollectRoutes } from "../../src/modules/qrcollect/routes.ts";
@@ -201,7 +202,23 @@ test("atc: verify states, payment data, and error bodies", async () => {
   await assert.rejects(p.generate(REQ), (e: unknown) => e instanceof ProviderError && e.kind === "http" && e.httpStatus === 500 && /QR_GENERATION_ERROR|Error al generar/.test(e.message));
   assert.equal((p as QrProvider).cancel, undefined, "ATC documents no cancel");
   assert.equal(AtcProvider.webhookReference({ numeroReferencia: 11198511 }), "11198511");
-  assert.match(deriveWebhookSecret("x"), /^[0-9a-f]{48}$/);
+});
+
+test("atc: issuance failures keep status and kind without returning arbitrary provider text", async () => {
+  const detail = "synthetic diagnostic text from an upstream";
+  for (const [status, kind, expected] of [
+    [422, "rejected", "HTTP 422: Error al generar QR"],
+    [429, "http", "HTTP 429: rate limited by the provider"],
+    [503, "http", "HTTP 503: Error al generar QR"],
+    [200, "rejected", "generate returned estado ERROR"],
+  ] as const) {
+    const adapter = new AtcProvider("simple", ATC, async (url) => String(url).includes("access-token")
+      ? Response.json({ access_token: "synthetic-token" })
+      : Response.json({ data: { estado: "ERROR", numeroReferencia: "fixture-ref", qr: "image", mensaje: detail }, message: detail,
+        errors: [{ code: detail, message: detail }] }, { status, headers: { "Retry-After": detail } }));
+    await assert.rejects(adapter.generate(REQ), (error: unknown) => error instanceof ProviderError
+      && error.kind === kind && error.message === expected);
+  }
 });
 
 // ── Gateway: fallback ───────────────────────────────────────────────────────
@@ -407,7 +424,7 @@ test("webhooks: wrong secret → 401; right secret refreshes the matching QR fro
   registerQrCollectRoutes(app, {
     service: g.service,
     tenantOf: () => LEGACY_TENANT_ID,
-    webhook: { header: "x-tilcai-webhook", secret: "s3cret" },
+    webhook: { atc: "s3cret", baneco: "another-key" },
     mock: null,
     dev: true,
     send: (reply, status, body) => reply.code(status).send(body),
@@ -423,6 +440,9 @@ test("webhooks: wrong secret → 401; right secret refreshes the matching QR fro
 
   const baneco = await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=wrong", payload: { payment: { qrId: "x" } } });
   assert.equal(baneco.statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=s3cret" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/v1/qr/webhooks/atc", headers: { "x-tilcai-webhook": "another-key" } })).statusCode, 401);
+  assert.deepEqual((await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=another-key" })).json(), { responseCode: 0, message: "" });
 
   // The public contract: create answers 201 with the image and the attempts; the providers listing shows the order.
   const created = await app.inject({ method: "POST", url: "/v1/qr", payload: { amount: "5.00", description: "HTTP" } });
@@ -441,7 +461,7 @@ test("forcing a provider (dev path and POST /v1/qr field): no fallback outside m
   const mount = (dev: boolean, providers: QrProvider[]) => {
     const g = gateway(providers);
     const app = Fastify();
-    registerQrCollectRoutes(app, { service: g.service, tenantOf: () => LEGACY_TENANT_ID, webhook: { header: "x-tilcai-webhook", secret: "s" }, mock: null, dev, send: (reply, status, body) => reply.code(status).send(body) });
+    registerQrCollectRoutes(app, { service: g.service, tenantOf: () => LEGACY_TENANT_ID, webhook: { atc: "", baneco: "" }, mock: null, dev, send: (reply, status, body) => reply.code(status).send(body) });
     return { app, g };
   };
   const down = fake("baneco", { failIssue: "always" });
@@ -485,4 +505,59 @@ test("forcing a provider (dev path and POST /v1/qr field): no fallback outside m
   assert.equal(normal.statusCode, 201, "without the field the fallback chain still works");
   assert.equal(normal.json().provider, "atc-simple");
   await prod.app.close();
+});
+
+test("bank webhook rotation and environment cutover accept only the active credential", async () => {
+  const { service } = gateway([fake("atc-simple"), fake("baneco")]);
+  const before = { atc: "a".repeat(43), baneco: "b".repeat(43) };
+  const rotated = { atc: "c".repeat(43), baneco: before.baneco };
+  const otherEnvironment = { atc: "d".repeat(43), baneco: "e".repeat(43) };
+  for (const active of [before, rotated, otherEnvironment, { atc: "", baneco: "" }]) {
+    const app = Fastify();
+    registerQrCollectRoutes(app, { service, tenantOf: () => LEGACY_TENANT_ID, webhook: active, mock: null, dev: false, send: (reply, status, body) => reply.code(status).send(body) });
+    try {
+      for (const offered of [before, rotated, otherEnvironment, { atc: "", baneco: "" }]) {
+        const atc = await app.inject({ method: "POST", url: "/v1/qr/webhooks/atc", headers: { "x-tilcai-webhook": offered.atc } });
+        const baneco = await app.inject({ method: "POST", url: `/v1/qr/webhooks/baneco?key=${offered.baneco}` });
+        assert.equal(atc.statusCode, active.atc && active.atc === offered.atc ? 200 : 401);
+        assert.equal(baneco.statusCode, active.baneco && active.baneco === offered.baneco ? 200 : 401);
+      }
+    } finally {
+      await app.close();
+    }
+  }
+});
+
+test("bank webhook credentials are absent from API request logs", () => {
+  const log = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { createAppContext } from "./src/app-context.ts";
+    import { buildServer } from "./src/apps/api/server.ts";
+    import { loadEnv } from "./src/config/env.ts";
+    const ctx = createAppContext("qr-webhook-logs", loadEnv({
+      DATABASE_PATH: ":memory:", ATC_CLIENT_ID: "fixture", ATC_CLIENT_SECRET: "fixture-client",
+      BANECO_USER: "fixture", BANECO_PASSWORD: "fixture-password", BANECO_ENCRIPTION_KEY: "fixture-encryption",
+      BANECO_PAYMENT_ACCOUNT: "fixture", ATC_WEBHOOK_SECRET: "fixture-atc-webhook-credential-valid-01",
+      BANECO_WEBHOOK_SECRET: "fixture-baneco-webhook-credential-valid-01",
+    }));
+    const app = buildServer(ctx);
+    try {
+      for (const [path, headers] of [
+        ["/v1/qr/webhooks/atc", { "x-tilcai-webhook": ctx.qrWebhook.atc }],
+        ["/v1/qr/webhooks/baneco?key=" + ctx.qrWebhook.baneco, {}],
+      ]) {
+        const response = await app.inject({ method: "POST", url: path, headers, payload: {} });
+        assert.equal(response.statusCode, 200);
+      }
+      const rejected = await app.inject({ method: "POST", url: "/v1/qr/webhooks/baneco?key=fixture-rejected-credential", payload: {} });
+      assert.equal(rejected.statusCode, 401);
+    } finally {
+      await app.close();
+      ctx.resources.stop();
+      ctx.db.close();
+    }
+  `], { encoding: "utf8", timeout: 30_000 });
+  assert.doesNotMatch(log, /fixture-(?:atc-webhook|baneco-webhook|rejected-credential)/);
+  const paths = log.trim().split("\n").map((line) => JSON.parse(line).req?.url).filter(Boolean);
+  assert.deepEqual(paths, ["/v1/qr/webhooks/atc", "/v1/qr/webhooks/baneco", "/v1/qr/webhooks/baneco"]);
 });

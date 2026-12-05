@@ -37,6 +37,8 @@ anterior/actual. Las claves y signers se provisionan por canal administrativo, n
 La imagen del relayer se provisiona inicialmente desde la versión existente; comprobar su
 referencia inmutable y actualizarla deliberadamente al cambiar dependencias.
 
+Preparar memoria, ACL, cifrado y restauración conjunta de repositorios con el [runbook de Redis del Relayer](RELAYER_REDIS.md) antes de aplicar SEC-11.
+
 ## Dependencia privada de Core
 
 Infraestructura depende de Core para IDs, contratos de errores y transiciones de pagos.

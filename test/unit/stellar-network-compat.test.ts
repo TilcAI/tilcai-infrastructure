@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { parseIntent, parseMandate, intentCommitment, ContractValidationError } from "tilcai-core/experimental/authority";
+import {
+  parseIntent, parseMandate, intentCommitment, ContractValidationError, parseApprovalBinding,
+  matchesApprovalBinding, parseIdempotencyKey, parseUtcInstant,
+} from "tilcai-core/experimental/authority";
 import { loadEnv } from "../../src/config/env.ts";
 import { networks } from "../../src/config/networks.ts";
 import {
@@ -68,6 +72,36 @@ test("N-15: Core v1 mandates retain mainnet and testnet through JSON roundtrips"
     assert.deepEqual(parseMandate(JSON.parse(JSON.stringify(mandate))), mandate);
   }
   assert.throws(() => parseMandate({ ...raw, network: "stellar:pubnet" }), ContractValidationError);
+});
+
+test("N-15: verify the original commitment before mapping and retain the caller's idempotency key", () => {
+  const approval = fixture.syntheticApproval;
+  const publicKey = createPublicKey({ key: Buffer.from(approval.publicKeySpkiBase64, "base64"), format: "der", type: "spki" });
+  for (const sample of approval.cases) {
+    const other = sample.network === "stellar:mainnet" ? "stellar:testnet" : "stellar:mainnet";
+    const intent = parseIntent({ ...fixture.v1Intent, purchase: { ...fixture.v1Intent.purchase, network: sample.network } });
+    const differentNetwork = parseIntent({ ...fixture.v1Intent, purchase: { ...fixture.v1Intent.purchase, network: other } });
+    const input = JSON.parse(JSON.stringify({
+      idempotencyKey: approval.idempotencyKey,
+      binding: {
+        schema: "tilcai-approval-v1", intentId: intent.id, principalId: intent.principalId, accountRef: intent.accountRef,
+        commitment: sample.commitment, financialActionHash: fixture.v1Intent.quoteHash, approvedAt: approval.approvedAt, expiresAt: approval.expiresAt,
+      },
+    }));
+    const binding = parseApprovalBinding(input.binding);
+    const now = parseUtcInstant(approval.approvedAt);
+    const signature = Buffer.from(sample.signatureBase64, "base64");
+    const verified = (digest: string) => verify(null, Buffer.from(digest), publicKey, signature);
+    assert.equal(intentCommitment(intent), sample.commitment);
+    assert.ok(verified(intentCommitment(intent)));
+    assert.ok(matchesApprovalBinding(intent, binding, binding.financialActionHash, now));
+    assert.ok(!verified(intentCommitment(differentNetwork)));
+    assert.ok(!matchesApprovalBinding(differentNetwork, binding, binding.financialActionHash, now));
+    const operational = operationalNetworkFromAuthorityV1(intent.purchase.network);
+    assert.equal(authorityV1NetworkFromOperational(operational), intent.purchase.network);
+    assert.equal(intentCommitment(intent), binding.commitment);
+    assert.equal(parseIdempotencyKey(input.idempotencyKey), approval.idempotencyKey);
+  }
 });
 
 test("N-15: a historical SQLite pubnet quote remains byte-for-byte pubnet when read", () => {

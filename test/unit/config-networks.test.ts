@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeConfig, loadEnv } from "../../src/config/env.ts";
+import { activeConfig, activeQrWebhooks, loadEnv } from "../../src/config/env.ts";
 import { networks } from "../../src/config/networks.ts";
 
 const EVM_ROUTER = `0x${"11".repeat(20)}`;
@@ -38,6 +38,29 @@ const mainnetSource = (over: Record<string, string> = {}): NodeJS.ProcessEnv => 
   RPC_STELLAR_MAINNET: "https://soroban-rpc.mainnet.stellar.gateway.fm",
   HORIZON_STELLAR_MAINNET: "https://horizon.stellar.lobstr.co",
   ...over,
+});
+
+test("live QR secrets are required per active bank and never selected from the other environment", () => {
+  const atc = "a".repeat(43);
+  const baneco = "b".repeat(43);
+  const mainnetAtc = "c".repeat(43);
+  const mainnetBaneco = "d".repeat(43);
+  const banks = {
+    ATC_CLIENT_ID: "fake-atc", ATC_CLIENT_SECRET: "synthetic-atc-client",
+    BANECO_USER: "fake-baneco", BANECO_PASSWORD: "synthetic-password",
+    BANECO_ENCRIPTION_KEY: "synthetic-aes", BANECO_PAYMENT_ACCOUNT: "fakeacct",
+  };
+  const testnet = { ...banks, ATC_WEBHOOK_SECRET: atc, BANECO_WEBHOOK_SECRET: baneco };
+  assert.throws(() => loadEnv(banks), /ATC_WEBHOOK_SECRET, BANECO_WEBHOOK_SECRET/);
+  assert.throws(() => loadEnv(mainnetSource(testnet)), /ATC_WEBHOOK_SECRET_MAINNET, BANECO_WEBHOOK_SECRET_MAINNET/);
+  assert.throws(() => loadEnv({ ...testnet, BANECO_WEBHOOK_SECRET: atc }), /BANECO_WEBHOOK_SECRET/);
+  assert.throws(() => loadEnv({ ...testnet, BANECO_PASSWORD: baneco }), /BANECO_WEBHOOK_SECRET/);
+  assert.throws(() => loadEnv({ ...testnet, BANECO_ENCRIPTION_KEY: atc }), /ATC_WEBHOOK_SECRET/);
+  assert.throws(() => loadEnv(mainnetSource({ ...testnet, ATC_WEBHOOK_SECRET_MAINNET: baneco, BANECO_WEBHOOK_SECRET_MAINNET: mainnetBaneco })), /ATC_WEBHOOK_SECRET_MAINNET/);
+  assert.deepEqual(activeQrWebhooks(loadEnv(testnet)), { atc, baneco });
+  assert.deepEqual(activeQrWebhooks(loadEnv(mainnetSource({ ...testnet, ATC_WEBHOOK_SECRET_MAINNET: mainnetAtc, BANECO_WEBHOOK_SECRET_MAINNET: mainnetBaneco }))), { atc: mainnetAtc, baneco: mainnetBaneco });
+  assert.deepEqual(activeQrWebhooks(loadEnv({ ...testnet, QR_PROVIDERS: "atc-simple" })), { atc, baneco: "" });
+  assert.deepEqual(activeQrWebhooks(loadEnv({ ...banks, QR_MOCK_ENABLED: "true", QR_MOCK_EMAIL: "mock", QR_MOCK_PASSWORD: "synthetic" })), { atc: "", baneco: "" });
 });
 
 test("testnet remains the default active route", () => {

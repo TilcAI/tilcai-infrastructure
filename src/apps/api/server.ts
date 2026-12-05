@@ -85,7 +85,14 @@ const DisbursementBody = z.strictObject({
 /** `worker`: the reconciliation worker when it runs in this process, so `/ready` can tell whether it keeps going. */
 export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState } = {}): FastifyInstance {
   const app = Fastify({
-    logger: { level: ctx.env.LOG_LEVEL, redact: ["req.headers.authorization", "req.headers['idempotency-key']"] },
+    logger: {
+      level: ctx.env.LOG_LEVEL,
+      redact: ["req.headers.authorization", "req.headers['idempotency-key']", "req.headers['x-tilcai-webhook']", "err.rawPacket"],
+      serializers: {
+        // Baneco uses a query credential. Log paths only, including for rejected callbacks.
+        req: (req: FastifyRequest) => ({ method: req.method, url: req.url.split("?", 1)[0], host: req.host, remoteAddress: req.ip }),
+      },
+    },
     bodyLimit: 64 * 1024,
     // An open event stream must not keep the process from shutting down.
     forceCloseConnections: true,

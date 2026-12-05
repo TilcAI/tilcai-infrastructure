@@ -63,6 +63,7 @@ services:
       FX_BOLIVIA_P2P_URL: ${FX_BOLIVIA_P2P_URL:-https://155.181.158.36/bolivia-p2p-rates}
       FX_BOLIVIA_P2P_API_KEY: ${FX_BOLIVIA_P2P_API_KEY:-}
       FX_FALLBACKS: ${FX_FALLBACKS:-[]}
+      FX_INTEGRITY_POLICY: ${FX_INTEGRITY_POLICY:-}
       FX_USDC_USDT_URLS: ${FX_USDC_USDT_URLS:-https://data-api.binance.vision/api/v3/ticker/price?symbol=USDCUSDT,https://api.binance.com/api/v3/ticker/price?symbol=USDCUSDT}
       FX_TIMEOUT_MS: ${FX_TIMEOUT_MS:-3000}
       FX_CACHE_SECONDS: ${FX_CACHE_SECONDS:-30}
@@ -156,6 +157,9 @@ services:
       ATC_ESTABLISHMENT_NAME: ${ATC_ESTABLISHMENT_NAME:-TilcAI}
       ATC_WEBHOOK_URL: ${ATC_WEBHOOK_URL:-}
       ATC_WEBHOOK_SECRET: ${ATC_WEBHOOK_SECRET:-}
+      BANECO_WEBHOOK_SECRET: ${BANECO_WEBHOOK_SECRET:-}
+      ATC_WEBHOOK_SECRET_MAINNET: ${ATC_WEBHOOK_SECRET_MAINNET:-}
+      BANECO_WEBHOOK_SECRET_MAINNET: ${BANECO_WEBHOOK_SECRET_MAINNET:-}
       # Optional off-host copy of the SQLite database (gcs://, s3://, abs://).
       LITESTREAM_REPLICA_URL: ${LITESTREAM_REPLICA_URL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
