@@ -67,7 +67,7 @@ export class BanecoProvider implements QrProvider {
     if (raw.length === 32) return raw;
     const b64 = Buffer.from(k, "base64");
     if (b64.length === 32) return b64;
-    throw new ProviderError(this.id, "auth", "BANECO_ENCRIPTION_KEY is not a 256-bit key");
+    throw new ProviderError(this.id, "auth", "BANECO_ENCRIPTION_KEY is not a 256-bit key", undefined, "not-issued");
   }
 
   encrypt(text: string): string {
@@ -115,8 +115,14 @@ export class BanecoProvider implements QrProvider {
   }
 
   private async authed(method: string, path: string, json?: unknown): Promise<Record<string, unknown>> {
+    const issuing = method === "POST" && path === "api/qrsimple/generateQR";
     for (let attempt = 0; ; attempt++) {
-      const token = await this.bearer(attempt > 0);
+      let token: string;
+      try { token = await this.bearer(attempt > 0); }
+      catch (e) {
+        if (issuing) throw new ProviderError(this.id, e instanceof ProviderError ? e.kind : "auth", "authentication failed before issuance", e instanceof ProviderError ? e.httpStatus : undefined, "not-issued");
+        throw e;
+      }
       const { status, body, retryAfter } = await callJson(this.id, this.fetchImpl, this.url(path), {
         method,
         headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(json !== undefined ? { "content-type": "application/json" } : {}) },
@@ -125,6 +131,9 @@ export class BanecoProvider implements QrProvider {
       });
       if (status === 401 && attempt === 0) {
         this.token = null;
+        // A generation POST is never retried on an HTTP code alone: the bank's
+        // no-effect/idempotency semantics have not been certified.
+        if (issuing) throw new ProviderError(this.id, "auth", "generation answered HTTP 401; issuance outcome unknown", 401);
         continue;
       }
       // The provider's rate limit: say so (and for how long) instead of «without a JSON answer».
@@ -145,11 +154,11 @@ export class BanecoProvider implements QrProvider {
   async generate(req: ProviderQrRequest): Promise<ProviderQr> {
     // Field limits of the specification (generateQR): checked here so a bad value says which one it is
     // instead of a generic refusal from the bank.
-    if (req.reference.length > BANECO_LIMITS.transactionId) throw new ProviderError(this.id, "rejected", `transactionId exceeds ${BANECO_LIMITS.transactionId} characters`);
+    if (req.reference.length > BANECO_LIMITS.transactionId) throw new ProviderError(this.id, "rejected", `transactionId exceeds ${BANECO_LIMITS.transactionId} characters`, undefined, "not-issued");
     if (this.c.paymentAccount.length > BANECO_LIMITS.accountCredit) {
-      throw new ProviderError(this.id, "rejected", `BANECO_PAYMENT_ACCOUNT exceeds ${BANECO_LIMITS.accountCredit} characters (the limit applies to the plain account number)`);
+      throw new ProviderError(this.id, "rejected", `BANECO_PAYMENT_ACCOUNT exceeds ${BANECO_LIMITS.accountCredit} characters (the limit applies to the plain account number)`, undefined, "not-issued");
     }
-    if (req.currency.length !== BANECO_LIMITS.currency) throw new ProviderError(this.id, "rejected", "currency must be a 3-letter code");
+    if (req.currency.length !== BANECO_LIMITS.currency) throw new ProviderError(this.id, "rejected", "currency must be a 3-letter code", undefined, "not-issued");
     const dueDate = boliviaDate(req.expiresAt);
     const body = await this.authed("POST", "api/qrsimple/generateQR", {
       transactionId: req.reference,

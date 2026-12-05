@@ -59,7 +59,12 @@ async function issue(provider?: ProviderId): Promise<boolean> {
     return true;
   } catch (e) {
     console.log(`FAIL  generate${provider ? ` (${provider})` : ""}: ${e instanceof Error ? e.message : e}`);
-    if (e instanceof CollectionError) for (const a of e.attempts) console.log(`    · ${a.provider}: ${a.skipped ?? `${a.kind}: ${a.error}`} (${a.ms} ms)`);
+    if (e instanceof CollectionError) {
+      if (e.operationId) console.log(`    operación: ${e.operationId} · ${e.code}`);
+      if (e.collectionId) console.log(`    cobro existente: ${e.collectionId}`);
+      if (e.code === "QR_ISSUANCE_UNCERTAIN" || e.code === "QR_ISSUANCE_IN_PROGRESS" || e.code === "STORAGE_ERROR") console.log("    Conserva la misma referencia. No crees otro QR para eludir esta operación; concilia un resultado incierto.");
+      for (const a of e.attempts) console.log(`    · ${a.provider}: ${a.skipped ?? `${a.kind}: ${a.error}`} (${a.ms} ms)`);
+    }
     return false;
   }
 }

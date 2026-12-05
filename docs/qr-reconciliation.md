@@ -141,6 +141,8 @@ falló con `E401` al descargar Core privado. Ver [evidencia y comandos](evidence
 
 ## Riesgo residual y límites
 
+- SEC-12 conserva este ledger y las transacciones, añade revisiones/CAS y protege estados terminales. La emisión se reserva antes del banco; [contrato y recuperación](qr-concurrency.md). Desarrollo local dependiente de SEC-06, aún sin integración aprobada ni SEC-07; las garantías de consumo de recibos siguen pendientes de esa coordinación.
+
 - **Los mapeos de los bancos salen de su documentación, no de una respuesta real** (como ya decía `qr-providers.md`). Falta validar con un QR multiuso en sandbox,
   sobre todo si `payment.transactionId` de Baneco es único por pago (se usa como identidad). Si repitiera el del QR, varios abonos se contarían como uno: falla hacia el lado seguro (`PARTIAL`), no entrega de más.
 - Un pago ATC o Baneco **sin referencia bancaria no se cuenta** y deja el cobro en `UNVERIFIED`: seguro, pero requiere revisión manual.

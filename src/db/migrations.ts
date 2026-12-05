@@ -511,4 +511,52 @@ CREATE TABLE qr_collection_payments (
 ) WITHOUT ROWID;
 `,
   },
+  {
+    // SEC-12: 12-15 are used by PR #76; SEC-06 must move to 16 if that PR lands first.
+    // 17 avoids those known ordinals. Recheck the integration base before merging.
+    id: 17,
+    sql: `
+ALTER TABLE qr_collections ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+CREATE TRIGGER trg_qr_collection_terminal BEFORE UPDATE OF status ON qr_collections
+WHEN OLD.status IN ('PAID','CANCELLED','EXPIRED','ERROR') AND NEW.status != OLD.status
+BEGIN SELECT RAISE(ABORT, 'QR terminal state is immutable'); END;
+CREATE TABLE qr_issuance_requests (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  reference TEXT,
+  state TEXT NOT NULL CHECK(state IN ('RESERVED','IN_FLIGHT','SUCCEEDED','FAILED_SAFE','UNKNOWN','LEGACY')),
+  version INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT,
+  defaults_json TEXT,
+  request_hash TEXT,
+  providers_json TEXT NOT NULL DEFAULT '[]',
+  cursor INTEGER NOT NULL DEFAULT 0,
+  attempts_json TEXT NOT NULL DEFAULT '[]',
+  collection_id TEXT UNIQUE REFERENCES qr_collections(id),
+  failure_code TEXT CHECK(failure_code IN ('NO_PROVIDER','ALL_PROVIDERS_FAILED')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK((state = 'LEGACY' AND payload_json IS NULL AND defaults_json IS NULL AND request_hash IS NULL)
+    OR (state != 'LEGACY' AND payload_json IS NOT NULL AND defaults_json IS NOT NULL AND request_hash IS NOT NULL)),
+  CHECK(state NOT IN ('SUCCEEDED','LEGACY') OR collection_id IS NOT NULL)
+);
+CREATE UNIQUE INDEX ux_qr_issuance_reference ON qr_issuance_requests(tenant_id, reference) WHERE reference IS NOT NULL;
+CREATE TABLE qr_issuance_attempts (
+  id TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL REFERENCES qr_issuance_requests(id),
+  position INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  provider_reference TEXT NOT NULL,
+  provider_ref TEXT,
+  state TEXT NOT NULL CHECK(state IN ('IN_FLIGHT','SUCCEEDED','FAILED_SAFE','UNKNOWN')),
+  error_kind TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  UNIQUE(request_id, position),
+  UNIQUE(provider, provider_reference)
+);
+INSERT INTO qr_issuance_requests (id, tenant_id, reference, state, collection_id, created_at, updated_at)
+SELECT 'legacy:' || id, tenant_id, reference, 'LEGACY', id, created_at, updated_at FROM qr_collections WHERE reference IS NOT NULL;
+`,
+  },
 ];

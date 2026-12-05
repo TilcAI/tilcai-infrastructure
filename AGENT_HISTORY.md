@@ -9665,3 +9665,125 @@ SEC-04 (#64): la confianza en loopback deja de ser implícita. Nueva opción `TI
 ### Salida
 
 SEC-06 (#65) revalidada sobre main actualizado (995d2b2, con SEC-16 y SEC-04 ya integradas): merge sin conflictos, typecheck y lint limpios, 359/359 pruebas. Evidencia y runbook actualizados (SEC-16 cerrada; migración 12 pendiente de renumerar a 16 si el PR #76 entra primero). Se abre la PR con la política pendiente de aprobación. Siguen pendientes y no se afirman como hechos: aprobación de producto/finanzas, revisión de @SaulChoque y @OmarQV, validación de los bancos en sandbox, sincronización con Notion dev_docs (sin MCP conectado) y ajuste de los textos del monitor en tilcai-web.
+
+## 2026-12-05T01:57:54Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-06-bank-amount-reconciliation
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> ok realizemos un plan para esta isssue
+> ## Guía rápida para desarrollar esta issue
+>
+> **Prioridad:** P2 · media. Prioridad de tratamiento, no prueba de incidente. **Fuente:** R07 del [informe de seguridad](https://www.notion.so/41c2dc79a425819f8457f6051edeeb05), revisión 2026-11-18.
+>
+> ### ¿Qué ocurre hoy?
+> La creación consulta reference antes de llamar al banco; dos peticiones concurrentes pueden emitir dos QRs y competir por el índice único. El error de insert está dentro del bloque que trata fallos del proveedor, por lo que puede provocar fallback adicional tras haber emitido un QR. Además refresh guarda una fotografía sin versión/CAS; una respuesta antigua PENDING puede sobrescribir PAID o competir con cancel. El índice único protege una fila local, no la operación externa. Hallazgo por lectura, sin PoC concurrente ejecutada.
+>
+> ### ¿Por qué tenemos que hacerlo?
+> Cerrar el riesgo R07 con evidencia reproducible y conservar los controles existentes. La revisión fue local: no atribuir exposición o compromiso a una instancia desplegada sin verificar su versión y configuración.
+>
+> ### Qué hacer, paso a paso
+> 1. Revalidar HEAD, las ubicaciones y el entorno antes de modificar; consultar las issues relacionadas y acordar migración/compatibilidad.
+> 2. Reservar reference antes de emitir y vincular hash del request; distinguir fallo DB de fallo proveedor; actualizar estados con versión/CAS y política monotónica.
+> 3. Implementar regresiones locales con datos sintéticos, registrar resultado y límites, y actualizar documentación dev_docs y runbook.
+>
+> ### ¿Cómo sabemos que quedó bien?
+> - [ ] Dos solicitudes concurrentes emiten una vez; reference con payload distinto da conflicto; respuesta PENDING antigua no pisa PAID/CANCELLED y fallback no emite tras insert fallido.
+> - [ ] Adjuntar pruebas, comandos/versiones, cambios de comportamiento y riesgo residual; revisión independiente.
+>
+> ### Decisiones y coordinación
+> Responsable @JHAMILCALI; revisan @SaulChoque y @OmarQV. La ventana del roadmap es estimación de capacidad, no compromiso del responsable. Decisiones de producto, garantías financieras y activación se registran antes de producir efectos.
+>
+> ---
+>
+> > **Seguridad TilcAI · SEC-12 · P2 · Implementación**
+>
+> **Hallazgos:** R07  
+> **Responsable:** @JHAMILCALI  
+> **Revisores propuestos:** @SaulChoque y @OmarQV  
+> **Workstream:** Seguridad backend · infraestructura y servicios  
+> **Base auditada:** Infrastructure `59917c41d6b45e56ea2b5467dca446cc868c5fba`; Web `df64d055d4bd3d6647ad59b8f08dfd359334d33e`. Revalidar al implementar.
+>
+> ## Especificación completa del plan de seguridad
+>
+> - **Identificación:** SEC-12; R07; tilcai-infrastructure; 4 días laborables estimados; estado inicial Backlog por dependencia.
+> - **Contexto/evidencia:** `src/modules/qrcollect/service.ts:97-102,125-186,232-266,284-297`; `src/modules/qrcollect/repository.ts:18-26,41-47`; `src/db/migrations.ts:390-392`.. Paths sin prefijo corresponden a Infrastructure, excepto R07 si su sección indica otro repositorio.
+> - **Alcance:** Reservar reference antes de emitir y vincular hash del request; distinguir fallo DB de fallo proveedor; actualizar estados con versión/CAS y política monotónica. Coordinación transversal cuando cambien Core, MCP, SDK, laboratorio o web; no ampliar autoridad financiera como efecto lateral.
+> - **Invariantes:** idempotencia, importes atómicos exactos, separación de entorno/tenant, conservación de reservas inciertas y secretos fuera de código/logs.
+> - **Dependencias HARD:** [SEC-06](https://github.com/TilcAI/tilcai-infrastructure/issues/65), [SEC-07](https://github.com/TilcAI/tilcai-infrastructure/issues/66). El orden por persona también reserva capacidad; no convierte tareas independientes en bloqueos técnicos.
+> - **Planificación:** inicio 2026-12-10, objetivo de finalización 2026-12-15; fechas orientativas de roadmap, sujetas a capacidad y evidencia. No son fechas reales de cierre.
+> - **DoD:** aceptación verificable, revisión de PR, documentación y trazabilidad; mitigación desplegada solo cuando haya evidencia de activación.
+>
+> ## Checklist de aceptación
+>
+> - [ ] Dos solicitudes concurrentes emiten una vez; reference con payload distinto da conflicto; respuesta PENDING antigua no pisa PAID/CANCELLED y fallback no emite tras insert fallido.
+> - [ ] Pruebas negativas, compatibilidad y recuperación pertinentes ejecutadas sin fondos reales.
+> - [ ] Dependencias HARD cerradas o integración acordada documentada antes de considerar completada.
+> - [ ] Revisión por @SaulChoque y @OmarQV y documentación en Notion dev_docs con enlace de PR/evidencia.
+>
+> ## Seguridad y coordinación
+>
+> - Esta issue autoriza trabajo de desarrollo y pruebas sintéticas; no concede por sí sola permiso para pagos, broadcasts, rotación de secretos reales, cambios de producción o despliegues.
+> - Si faltan accesos, toolchain o staging, registrar bloqueo; no marcar el riesgo resuelto por una prueba que no se ejecutó.
+> - Las investigaciones existentes #32, #33 y #34 conservan alcance/aceptación; no duplicar sus conclusiones ni afirmar doble pago/compromiso no demostrado.
+> - SEC-12 identifica este plan de seguridad; no equivale a N-xx ni TIL-xx históricos.
+
+### Salida
+
+Dejé el [plan de SEC-12 (#71)](</C:/proyectos 2026/tilcAI/tilcai-infrastructure/docs/qr-concurrency-plan.md>) documentado y enlazado desde el índice de documentación.
+
+El cambio central será **reservar la referencia en SQLite antes de llamar al banco**. El plan propone:
+
+1. **Acordar la base de integración.** SEC-06 y SEC-07 siguen abiertas. La rama de [SEC-06 / PR #79](https://github.com/TilcAI/tilcai-infrastructure/pull/79) ya protege las transiciones de `refresh` y `cancel`; conservaremos esas garantías.
+2. **Reservar y comparar el pedido.** Guardar referencia por tenant y hash de los parámetros normalizados. Mismo pedido devuelve el mismo QR; parámetros diferentes producen `409`.
+3. **Controlar quién puede emitir.** Reclamar la operación mediante versión/CAS, con transacciones cortas y la llamada bancaria fuera del bloqueo.
+4. **Separar los fallos.** Un error de almacenamiento o monitor no activa fallback. Ante timeout o resultado incierto, conservar la reserva y conciliar antes de permitir otra emisión.
+5. **Proteger estados y migrar datos.** Impedir regresiones de estados terminales, preservar el ledger y tratar referencias históricas sin inventar su hash. Coordinar el ordinal de migración con las PR existentes.
+6. **Demostrarlo con pruebas.** Cubrir solicitudes simultáneas, dos procesos sobre el mismo SQLite, reinicios, fallos después de emitir y carreras entre pago, consulta y cancelación.
+
+**Estimación:** cuatro días de trabajo sobre la base acordada: diseño/regresiones, reserva/migración, recuperación/transiciones y validación/documentación. Las revisiones y dependencias pueden ampliar el calendario.
+
+**Verificación realizada:** las 40 pruebas actuales de QR pasan. La implementación y las nuevas pruebas de SEC-12 quedan pendientes.
+
+Notion `dev_docs` no tiene MCP disponible en esta sesión; la sincronización queda pendiente.
+
+## 2026-12-05T02:10:08Z · JHAMILCALI · Codex (GPT-6)
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-12-qr-concurrency
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> abre lo que es un nueva rama con cambios de main y empiza a relizar lo que es el plan de docs\qr-concurrency-plan.md pero ten muy encuenta lo que son las situaciones y respuestas has los commit segun vayas realizando las tarea y todavia no hagas el pr para que lo revise
+
+### Salida
+
+La implementación local de SEC-12 está lista para revisar en `fix/sec-12-qr-concurrency`.
+
+- **4 commits locales**: reservas durables, emisión segura, transiciones y pruebas, documentación.
+- **377 pruebas correctas**, lint y typecheck aprobados; también pasaron las comprobaciones offline.
+- Referencias distintas o resultados inciertos tienen respuestas explícitas; los fallos de DB/monitor no disparan otra emisión.
+
+Puedes revisar el [plan actualizado](</C:/proyectos 2026/tilcAI/tilcai-infrastructure/docs/qr-concurrency-plan.md>), el [runbook y respuestas](</C:/proyectos 2026/tilcAI/tilcai-infrastructure/docs/qr-concurrency.md>) y la [evidencia](</C:/proyectos 2026/tilcAI/tilcai-infrastructure/docs/evidence/sec12-2026-12-05.md>).
+
+La rama contiene `main` actualizado y SEC-06 como dependencia local. Siguen pendientes SEC-07, coordinación de migraciones, instalación limpia con Core publicado y sincronización con Notion.
+
+**Sin push ni PR.** Los cambios previos ajenos en entradas antiguas del historial quedaron sin commit.
+
+## 2026-12-05T03:03:26Z · JHAMILCALI · Claude Sonnet 5.5
+
+- **Sesión:** n/d
+- **Rama:** fix/sec-12-qr-concurrency
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> si has lo necesario ya para que habras ya el pr y quede bien
+
+### Salida
+
+Revisión de SEC-12 (#71) contra su aceptación: typecheck y lint limpios y 377/377 pruebas; cumple emisión única concurrente, conflicto por referencia con payload distinto, respuesta antigua sin pisar estados terminales y fallback sin reemisión tras fallo de DB. Se restauró AGENT_HISTORY.md (el árbol de trabajo reescribía entradas antiguas) y se abre la PR apilada sobre SEC-06 (#79). Pendientes y no afirmados como hechos: SEC-07 (dependencia HARD), orden y renumeración de migraciones frente al PR #76, revisión de @SaulChoque y @OmarQV, CI Linux, instalación limpia con Core publicado y sincronización con Notion dev_docs.
