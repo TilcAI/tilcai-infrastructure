@@ -3,6 +3,8 @@ import { iso, type Clock } from "../../shared/clock.ts";
 import type { Logger } from "../../shared/log.ts";
 import type { EventSink, MonitorAlert, MonitorEvent, MonitorEventType, NewMonitorEvent, RetentionPolicy } from "./domain.ts";
 import type { EventQuery, MonitorRepository } from "./repository.ts";
+import { allowData } from "./allowlist.ts";
+import { scrubText } from "../../shared/scrub.ts";
 
 /** Nothing bigger than this goes into an event: the dashboard gets facts, not payloads. */
 const MAX_DATA_BYTES = 16 * 1024;
@@ -30,7 +32,7 @@ export class MonitorService implements EventSink {
   /** Like `emit`, but tells the caller what was stored (null = duplicate or failure). */
   record(input: NewMonitorEvent): MonitorEvent | null {
     try {
-      const data = sanitize(input.data ?? {});
+      const data = sanitize(input.type, input.data ?? {});
       const event = this.repo.append(
         {
           id: `evt_${randomUUID()}`,
@@ -38,7 +40,7 @@ export class MonitorService implements EventSink {
           source: input.source ?? "tilcai",
           severity: input.severity ?? "info",
           subject: input.subject ?? null,
-          summary: input.summary.slice(0, 300),
+          summary: scrubText(input.summary, { hex: true }).slice(0, 300),
           data,
           at: iso(this.clock.now()),
         },
@@ -113,14 +115,9 @@ export class MonitorService implements EventSink {
   }
 }
 
-/** JSON-safe copy without secrets by name and without oversized values. */
-function sanitize(data: Record<string, unknown>): Record<string, unknown> {
-  const text = JSON.stringify(data, (key, value) => {
-    if (typeof value === "bigint") return value.toString();
-    if (/(secret|password|private|authorization|api[_-]?key|token|signature)$/i.test(key) && typeof value === "string") return "[redacted]";
-    if (typeof value === "string" && value.length > 2000) return `${value.slice(0, 2000)}…`;
-    return value;
-  });
+/** JSON-safe copy limited to what the event type allows, without secrets by name or shape and without oversized values. */
+function sanitize(type: string, data: Record<string, unknown>): Record<string, unknown> {
+  const text = JSON.stringify(allowData(type, data), (_key, value) => (typeof value === "string" && value.length > 2000 ? `${value.slice(0, 2000)}…` : value));
   if (Buffer.byteLength(text) > MAX_DATA_BYTES) return { truncated: true, preview: text.slice(0, 2000) };
   return JSON.parse(text) as Record<string, unknown>;
 }

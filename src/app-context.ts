@@ -21,6 +21,8 @@ import type { Correlate } from "./modules/monitor/relayer-webhook.ts";
 import { SqliteMonitorRepository } from "./modules/monitor/repository.ts";
 import { ResourceMonitor } from "./modules/monitor/resources.ts";
 import { MonitorService } from "./modules/monitor/service.ts";
+import { AuditService } from "./modules/audit/service.ts";
+import { FieldCipher, parseDataKeys } from "./shared/field-crypto.ts";
 import { SqliteCollectionRepository } from "./modules/qrcollect/repository.ts";
 import { QrCollectionService } from "./modules/qrcollect/service.ts";
 import type { QrProvider } from "./modules/qrcollect/domain.ts";
@@ -65,6 +67,8 @@ export interface AppContext {
   role: string;
   /** The event log behind the dashboard in tilcai-web. */
   monitor: MonitorService;
+  /** SEC-15: append-only, hash-chained record of who ordered a payout and who was refused. */
+  audit: AuditService;
   resources: ResourceMonitor;
   /** Pushes the event log to tilcai-web. Null until MONITOR_WEB_URL is configured. */
   forwarder: WebForwarder | null;
@@ -93,6 +97,10 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
   const role = name === "tilcai" ? "all" : name;
   const monitorRepo = new SqliteMonitorRepository(db);
   const monitor = new MonitorService(monitorRepo, systemClock, log);
+  const dataKeys = env.TILCAI_DATA_KEYS ? parseDataKeys(env.TILCAI_DATA_KEYS) : [];
+  const cipher = dataKeys.length > 0 ? new FieldCipher(dataKeys) : null;
+  if (!cipher) log.warn("TILCAI_DATA_KEYS not set: payer data is stored unencrypted (allowed outside mainnet)");
+  const audit = new AuditService(db, systemClock, dataKeys[0]?.key ?? null);
 
   const submitters: Record<string, MintSubmitter> = {};
   if (runtime.relayerApiKey && runtime.transactionsEnabled) submitters.relayer = new RelayerMintSubmitter(relayer, runtime.stellarRelayerId, nets.stellar);
@@ -306,7 +314,7 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
   const qrCollect =
     qrProviders.some((p) => p.configured())
       ? new QrCollectionService({
-          repo: new SqliteCollectionRepository(db),
+          repo: new SqliteCollectionRepository(db, cipher),
           providers: qrProviders,
           mode: qrMock ? "mock" : "live",
           clock: systemClock,
@@ -318,7 +326,7 @@ export function createAppContext(name: string, env: Env = loadEnv()): AppContext
   if (!qrMock && qrCollect && !webhookUrl) log.warn("QR_PUBLIC_URL / ATC_WEBHOOK_URL not set: ATC payments are only seen by polling verify");
   return {
     fx: createFxService(env),
-    env, runtime, nets, db, log, relayer, crosschain, vault, vaults, role, monitor, resources, forwarder, correlate: sqliteCorrelate(db), qrMock, qrCollect, qrWebhook, tenants,
+    env, runtime, nets, db, log, relayer, crosschain, vault, vaults, role, monitor, audit, resources, forwarder, correlate: sqliteCorrelate(db), qrMock, qrCollect, qrWebhook, tenants,
     accounts,
     accountService,
     delegations: new SqliteDelegationRepository(db),

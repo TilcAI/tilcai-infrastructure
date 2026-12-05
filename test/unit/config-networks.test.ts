@@ -18,6 +18,7 @@ const mainnetSource = (over: Record<string, string> = {}): NodeJS.ProcessEnv => 
   TILCAI_API_KEYS_MAINNET: "mainnet-api-key",
   DATABASE_PATH: "./data/testnet.db",
   DATABASE_PATH_MAINNET: "./data/mainnet.db",
+  TILCAI_DATA_KEYS: "k1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
   RELAYER_URL: "http://testnet-relayer:8080",
   RELAYER_URL_MAINNET: "http://mainnet-relayer:8080",
   RELAYER_API_KEY: "testnet-relayer-key",
@@ -95,6 +96,7 @@ test("mainnet rejects test endpoints, reused credentials and development signers
   assert.throws(() => loadEnv(mainnetSource({ RELAYER_STELLAR_MAINNET_ID: "stellar-example" })), /RELAYER_STELLAR_MAINNET_ID/);
   assert.throws(() => loadEnv(mainnetSource({ RELAYER_STELLAR_MAINNET_ID: "avalanche-mainnet-relayer" })), /RELAYER_STELLAR_MAINNET_ID/);
   assert.throws(() => loadEnv(mainnetSource({ DATABASE_PATH_MAINNET: "./data/testnet.db" })), /DATABASE_PATH_MAINNET/);
+  assert.throws(() => loadEnv(mainnetSource({ TILCAI_DATA_KEYS: "" })), /TILCAI_DATA_KEYS/);
   assert.throws(() => loadEnv(mainnetSource({ STELLAR_OPERATOR_SECRET: "local-signing" })), /STELLAR_OPERATOR_SECRET/);
   assert.throws(() => loadEnv(mainnetSource({ TILCAI_API_KEYS_MAINNET: "testnet-api-key" })), /TILCAI_API_KEYS_MAINNET/);
   assert.throws(() => loadEnv(mainnetSource({ RELAYER_WEBHOOK_SIGNING_KEY: "mainnet-webhook-signing-key" })), /RELAYER_WEBHOOK_SIGNING_KEY_MAINNET/);

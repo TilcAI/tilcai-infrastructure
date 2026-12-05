@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { z } from "zod";
 import { fallbackConfig, httpsUrl } from "../modules/fx/providers.ts";
+import { parseDataKeys } from "../shared/field-crypto.ts";
 
 /** Process configuration. Validated once at startup; secrets are never logged. */
 const csv = z
@@ -60,6 +61,10 @@ const schema = z.object({
 
   DATABASE_PATH: z.string().default("./data/tilcai.db"),
   DATABASE_PATH_MAINNET: z.string().default(""),
+  /** SEC-15: "<id>:<base64 of 32 bytes>[,<older id>:<base64>]". The first encrypts payer data at rest; the rest only decrypt. Required in mainnet. */
+  TILCAI_DATA_KEYS: z.string().default(""),
+  /** SEC-15: days after a QR collection is closed before the payer's name, bank and account are removed. 0 keeps them. Amounts, references and dates stay. */
+  QR_PAYER_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(180),
 
   // OpenZeppelin Relayer (same host in production → localhost).
   RELAYER_URL: z.string().url().default("http://localhost:8080"),
@@ -240,7 +245,11 @@ const checked = schema.superRefine((env, ctx) => {
   need(env.MONITOR_PENDING_MAX_DAYS >= env.MONITOR_RETENTION_DAYS, "MONITOR_PENDING_MAX_DAYS", "must be at least MONITOR_RETENTION_DAYS");
   need(!env.QR_MOCK_ENABLED || Boolean(env.QR_MOCK_EMAIL), "QR_MOCK_EMAIL", "required with QR_MOCK_ENABLED");
   need(!env.QR_MOCK_ENABLED || env.QR_MOCK_PASSWORD.length >= 8, "QR_MOCK_PASSWORD", "8+ characters with QR_MOCK_ENABLED");
+  if (env.TILCAI_DATA_KEYS) {
+    try { parseDataKeys(env.TILCAI_DATA_KEYS); } catch (e) { need(false, "TILCAI_DATA_KEYS", e instanceof Error ? e.message : "invalid"); }
+  }
   if (env.TILCAI_ENV === "mainnet") {
+    need(Boolean(env.TILCAI_DATA_KEYS), "TILCAI_DATA_KEYS", "required in mainnet: payer data is encrypted at rest");
     // What a mainnet process cannot run without: its own state, a relayer for each chain, the
     // gasless router and production endpoints.
     const required: Array<[keyof Env, string]> = [

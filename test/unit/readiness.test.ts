@@ -44,6 +44,7 @@ const mainnetEnv = (over: Record<string, string> = {}) => ({
   TILCAI_ENV: "mainnet",
   TILCAI_API_KEYS_MAINNET: "mainnet-api-key",
   DATABASE_PATH_MAINNET: ":memory:",
+  TILCAI_DATA_KEYS: "k1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
   // Never opened by a mainnet process; it only has to differ from the mainnet path.
   DATABASE_PATH: "unused-testnet.db",
   RELAYER_URL_MAINNET: "http://mainnet-relayer:8080",

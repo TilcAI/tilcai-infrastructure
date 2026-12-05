@@ -305,6 +305,11 @@ export class QrCollectionService {
   }
 
   /** Worker: asks the provider about every pending QR that has not been looked at recently. */
+  /** SEC-15 retention: drops the payer's name, bank and account from collections closed before `beforeIso`. */
+  maskPayerData(beforeIso: string): number {
+    return this.d.repo.maskPayerData(beforeIso);
+  }
+
   async processDue(limit = 20): Promise<number> {
     const before = iso(new Date(this.d.clock.now().getTime() - this.o.pollIntervalMs));
     const due = this.d.repo.due(before, limit);

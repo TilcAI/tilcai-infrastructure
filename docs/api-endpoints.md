@@ -74,6 +74,7 @@ Condición **siempre** significa que Fastify registra el handler, aunque pueda d
 | 23 | GET | `/v1/monitor/resources` | Operador | Siempre |
 | 24 | POST | `/v1/webhooks/relayer` | HMAC relayer | Siempre |
 | 25 | GET | `/v1/relayer/status` | Operador | Siempre |
+| — | GET | `/v1/audit`, `/v1/audit/verify` | Operador | Siempre (SEC-15: [auditoría y datos sensibles](sec-15-auditoria-y-datos.md)) |
 | 26 | POST | `/v1/qr` | payments | qrCollect |
 | 27 | GET | `/v1/qr` | payments | qrCollect |
 | 28 | GET | `/v1/qr/providers` | Operador | qrCollect |

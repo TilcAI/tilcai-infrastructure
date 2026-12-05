@@ -7,6 +7,7 @@ import { CollectionError, type Attempt, type Collection } from "./domain.ts";
 import { AtcProvider } from "./providers/atc.ts";
 import type { QrCollectionService } from "./service.ts";
 import type { QrSimpleMock } from "../qrsimple/service.ts";
+import { maskAccount } from "../../shared/field-crypto.ts";
 
 export const QR_WEBHOOK_PREFIX = "/v1/qr/webhooks/";
 
@@ -45,7 +46,7 @@ export function collectionJson(c: Collection, o: { withImage: boolean }) {
     ...(o.withImage ? { qr_image: c.imageBase64 } : {}),
     payment:
       c.status === "PAID"
-        ? { amount: centsToAmount(c.paidAmountCents ?? c.amountCents), paid_at: c.paidAt, payer_name: c.payerName, payer_bank: c.payerBank, payer_account: c.payerAccount, bank_reference: c.bankReference }
+        ? { amount: centsToAmount(c.paidAmountCents ?? c.amountCents), paid_at: c.paidAt, payer_name: c.payerName, payer_bank: c.payerBank, payer_account: maskAccount(c.payerAccount), bank_reference: c.bankReference }
         : null,
     attempts: c.attempts,
     created_at: c.createdAt,

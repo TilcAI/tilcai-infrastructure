@@ -144,7 +144,7 @@ webhooks se autentican con su propio secreto.
 | POST | `/v1/qr/webhooks/baneco?key=<secreto>` | `{payment:{qrId,…}}`; responde `{responseCode:0}` |
 
 Estados: `PENDING`, `PAID` (con `payment{amount, paid_at, payer_name, payer_bank, payer_account,
-bank_reference}`), `CANCELLED`, `EXPIRED`, `ERROR`. Errores: `INVALID_INPUT` 400, `NOT_FOUND` 404,
+bank_reference}`; `payer_account` sale enmascarada y los datos del pagador se cifran y caducan, ver [SEC-15](sec-15-auditoria-y-datos.md)), `CANCELLED`, `EXPIRED`, `ERROR`. Errores: `INVALID_INPUT` 400, `NOT_FOUND` 404,
 `UNSUPPORTED` 409, `ALL_PROVIDERS_FAILED`/`PROVIDER_ERROR` 502, `NO_PROVIDER` 503.
 
 Eventos del tablero: `qr.collection_created` (advertencia si emitió un respaldo),

@@ -17,11 +17,20 @@ export function startWorker(ctx: AppContext): { stop(): Promise<void>; state(): 
 
   let lastSnapshotAt = 0;
   let lastPruneAt = Date.now();
+  let lastMaskAt = 0;
   const housekeeping = loop(ctx, "housekeeping", 1000, [
     () => ctx.qrMock?.deliverDueCallbacks(),
     () => ctx.qrCollect?.processDue(),
     async () => void ctx.qrMock?.expireDue(),
     () => ctx.forwarder?.tick(),
+    async () => {
+      // SEC-15: the payer's name, bank and account leave closed collections after the retention window; the money record stays.
+      const days = ctx.env.QR_PAYER_RETENTION_DAYS;
+      if (!ctx.qrCollect || days === 0 || Date.now() - lastMaskAt < 3_600_000) return;
+      lastMaskAt = Date.now();
+      const masked = ctx.qrCollect.maskPayerData(new Date(Date.now() - days * 86_400_000).toISOString());
+      if (masked > 0) ctx.audit.record({ action: "qr.payer_data.masked", outcome: "DONE", actor: "system", amount: String(masked), reasonCode: `retention_${days}d` });
+    },
     async () => {
       if (Date.now() - lastSnapshotAt < ctx.env.MONITOR_RESOURCES_INTERVAL_MS) return;
       lastSnapshotAt = Date.now();
