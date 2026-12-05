@@ -93,7 +93,10 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
 
   const keys = ctx.runtime.apiKeys;
   const callers = new WeakMap<FastifyRequest, Caller>();
-  if (keys.length === 0) app.log.warn("TILCAI_API_KEYS empty: API only reachable unauthenticated on loopback");
+  const devLoopback = ctx.env.TILCAI_DEV_LOOPBACK;
+  if (keys.length === 0) {
+    app.log.warn(devLoopback ? "TILCAI_API_KEYS empty: TILCAI_DEV_LOOPBACK makes this host the operator, unauthenticated" : "TILCAI_API_KEYS empty: only issued tenant keys authenticate");
+  }
 
   app.addHook("onRequest", async (req, reply) => {
     const path = req.url.split("?", 1)[0]!;
@@ -103,8 +106,8 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
     const presented = bearerOf(req.headers.authorization);
     const known = presented ? await ctx.tenants.authenticate(presented) : undefined;
     let caller: Caller | undefined = known ? { tenantId: known.tenant.id, scopes: known.scopes, ...(known.key ? { key: known.key } : {}) } : undefined;
-    // Development: without operator keys, this host is the operator.
-    if (!caller && req.headers.authorization === undefined && keys.length === 0 && isLoopback(req.ip)) caller = { tenantId: LEGACY_TENANT_ID, scopes: TENANT_SCOPES };
+    // Development, and only when asked for (TILCAI_DEV_LOOPBACK): without operator keys, this host is the operator.
+    if (!caller && devLoopback && req.headers.authorization === undefined && keys.length === 0 && isLoopback(req.ip)) caller = { tenantId: LEGACY_TENANT_ID, scopes: TENANT_SCOPES };
     if (!caller) return send(reply, 401, { error: new DomainError("UNAUTHENTICATED").contract });
     const need = requirementOf(req.method, path);
     if ((need.operator && caller.tenantId !== LEGACY_TENANT_ID) || (need.scope !== null && !caller.scopes.includes(need.scope))) {
@@ -188,7 +191,7 @@ export function buildServer(ctx: AppContext, opts: { worker?: () => WorkerState 
 
   registerMonitorRoutes(app, ctx);
   if (ctx.qrMock) {
-    registerQrMock(app, { mock: ctx.qrMock, apiKeys: keys, simulatorKey: ctx.env.QR_MOCK_SIMULATOR_KEY, callbackUrl: ctx.env.QR_MOCK_CALLBACK_URL });
+    registerQrMock(app, { mock: ctx.qrMock, apiKeys: keys, simulatorKey: ctx.env.QR_MOCK_SIMULATOR_KEY, callbackUrl: ctx.env.QR_MOCK_CALLBACK_URL, devLoopback });
   }
 
   if (ctx.qrCollect) {

@@ -21,7 +21,7 @@ Plan y arquitectura completos: [`documentation/TILCAI_PLAN_ARQUITECTURA_BACKEND_
 Contexto para el equipo de lo que se hizo hoy sobre los issues asignados a OmarQV (con Claude Code). Detalle en cada PR y en `AGENT_HISTORY.md`.
 
 **Entorno**
-- [x] Node.js local en **24.22.1**, la misma versión mayor que la imagen (`deploy/Dockerfile`, `NODE_VERSION=24`). Con Node 22.16 fallaban 17 tests de `node:sqlite` (`column index out of range`). Con Node 24 `main` pasa 193/193, y cada PR, su suite completa.
+- [x] Node.js local en **24.22.1**, la misma versión mayor que la imagen (`deploy/Dockerfile`; desde SEC-16 la imagen y CI usan la versión exacta de `.nvmrc`). Con Node 22.16 fallaban 17 tests de `node:sqlite` (`column index out of range`). Con Node 24 `main` pasa 193/193, y cada PR, su suite completa.
 
 **PRs abiertos** (todos con `npm test` y `npm run typecheck` en verde con Node 24)
 
@@ -131,7 +131,9 @@ tercero (*tenant*) y lleva permisos:
 - Las claves emitidas con `npm run tenant -- key` pertenecen a un tercero y solo ven lo suyo:
   `payments` para cotizar y pagar, `accounts:read` y `accounts:write` para sus cuentas. Nunca
   alcanzan el vault, el registro de eventos ni el relayer (403).
-- Sin `TILCAI_API_KEYS`, solo loopback entra, como operador con todos los permisos (desarrollo).
+- Sin `TILCAI_API_KEYS` solo autentican las claves emitidas. Para desarrollo local, `TILCAI_DEV_LOOPBACK=true`
+  hace de este host el operador con todos los permisos (y confía en el webhook sin firma y en el simulador del
+  mock desde aquí). Está apagado por defecto, prohibido en mainnet y nunca debe ir detrás de un proxy (SEC-04).
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |

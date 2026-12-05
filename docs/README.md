@@ -19,7 +19,7 @@ Guías de referencia en español, revisadas el **1 de diciembre de 2026** a part
 | Referencias de cambio | [FX BOB/USDC](exchange-rates.md) |
 | Piloto Solana | [Contrato Willfolks](solana-willfolks-pilot.md), [herramienta de calificación](../tools/solana/README.md) |
 | Contratos EVM/Soroban | [EVM](../contracts/evm/README.md), [Soroban](../contracts/soroban/README.md), [recuperación de despliegue](../contracts/soroban/DEPLOY_RECOVERY.md) |
-| Despliegue y operación | [Runbook general](../deploy/README.md), [mainnet](../deploy/MAINNET_DEPLOYMENT.md), [servidor](../deploy/server/README.md), [escritor único Cloud Run](../deploy/CLOUD_RUN_SINGLE_WRITER.md) |
+| Despliegue y operación | [Cadena de suministro y estado de CI/CD](supply-chain.md), [runbook general](../deploy/README.md), [mainnet](../deploy/MAINNET_DEPLOYMENT.md), [servidor](../deploy/server/README.md), [escritor único Cloud Run](../deploy/CLOUD_RUN_SINGLE_WRITER.md) |
 | Evidencia vault | [Seguridad y reservas](vault-safety-results-2026-11-01.md), [coherencia de capacidad](vault-capacity-fix-2026-11-02.md) |
 | TTL Soroban | [Investigación inicial](soroban-ttl-investigation-2026-11-01.md), [archivo/restore y horizonte](soroban-ttl-results-2026-11-02.md), [laboratorio local](../test/local/soroban-ttl/README.md) |
 | Historial de issues/ramas | [Plan](plan-issues-saulchoque-2026-11-01.md), [revisión](revision-issues-saulchoque-2026-11-02.md), [PR48](pr48-main-integration-2026-11-04.md), [auditoría de ramas](branch-audit-2026-11-04.md) |

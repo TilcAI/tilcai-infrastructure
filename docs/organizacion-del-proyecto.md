@@ -135,7 +135,7 @@ Raíz del repositorio: manifiestos, reglas de colaboración y orientación gener
 | [implementación.md](../implementación.md) | Brief histórico de preparación mainnet: estado de partida, requisitos y verificaciones esperadas. Describe una etapa del trabajo; para el comportamiento vigente deben leerse configuración, herramientas y runbook mainnet. |
 | [package-lock.json](../package-lock.json) | Resolución exacta de dependencias del backend usada por `npm ci`, CI y el Dockerfile. Debe acompañar cambios del manifiesto para reproducir instalaciones del paquete privado y sus dependencias. |
 | [package.json](../package.json) | Manifiesto principal ESM: dependencias de Fastify, Zod, viem, Stellar, Solana, SQLite nativo y Core; scripts de API, worker, CLI y comprobaciones. Declara Node >=22.20; contenedores y CI usan la versión mayor 24. |
-| [pnpm-lock.yaml](../pnpm-lock.yaml) | Lockfile alternativo presente como archivo local no seguido al iniciar la tarea. El flujo versionado de CI y Docker usa npm y `package-lock.json`; su existencia no cambia automáticamente el gestor de paquetes del proyecto. |
+| [.nvmrc](../.nvmrc) | Versión exacta de Node (24.23.0) para desarrollo, CI y la imagen. `pnpm-lock.yaml` se eliminó en SEC-16: npm y `package-lock.json` son el único gestor y lockfile ([cadena de suministro](supply-chain.md)). |
 | [tsconfig.json](../tsconfig.json) | Configura TypeScript estricto, módulos NodeNext, objetivo ES2023 y comprobación sin emitir JavaScript. Incluye `src` y `test`; la herramienta Solana mantiene además su propia configuración. |
 
 ### `.github/`
@@ -152,7 +152,7 @@ Automatización de comprobaciones, construcción y pasos de publicación/desplie
 
 | Archivo | Responsabilidad y relación con el proyecto |
 | --- | --- |
-| [ci-cd.yml](../.github/workflows/ci-cd.yml) | Pipeline: instala con Node 24, ejecuta lint, tipos, unitarios, pruebas Python y evidencia TTL; en eventos aplicables construye y comprueba la imagen. Publicación GHCR y despliegue están deshabilitados con `if: false`; los push solo de Markdown se ignoran. |
+| [ci-cd.yml](../.github/workflows/ci-cd.yml) | Pipeline: instala con la versión de `.nvmrc` y Actions fijadas por commit, ejecuta lint, tipos, unitarios, pruebas Python y evidencia TTL; en eventos aplicables construye y comprueba la imagen. Publicación GHCR y despliegue están deshabilitados con `if: false`; los push solo de Markdown se ignoran. |
 
 ### `contracts/`
 
@@ -432,6 +432,7 @@ Documentación mantenible del proyecto, referencias de API/redes e informes hist
 | [soroban-ttl-investigation-2026-11-01.md](../docs/soroban-ttl-investigation-2026-11-01.md) | Primera investigación parcial de TTL con SDK/testutils y preguntas sobre archivo de payouts. Conserva contexto y remite al experimento Core/RPC posterior para resultados más completos. |
 | [soroban-ttl-results-2026-11-02.md](../docs/soroban-ttl-results-2026-11-02.md) | Resultados locales de archivo/restauración y replay, incluidos límites del horizonte antirreplay y decisión operativa pendiente. No representa una prueba mainnet ni garantía de retención indefinida sin operación. |
 | [sponsored-quota.md](../docs/sponsored-quota.md) | Política implementada de cuota por pago cuyo burn patrocina el relayer, con reservas/liberación y pruebas. Identifica que la decisión de producto D-03 sigue siendo propuesta aunque exista código. |
+| [supply-chain.md](../docs/supply-chain.md) | SEC-16: inventario de runtime, lockfile, imágenes por digest y Actions por commit; estado real de CI/CD (publicación y despliegue apagados desde #58), cómo saber qué corre en el servidor, cómo actualizar un pin y riesgo residual. |
 | [third-party-auth-plan.md](../docs/third-party-auth-plan.md) | Decisión de usar claves por tenant/entorno/scopes y comparación con OAuth/PKCE. Distingue integración backend de la delegación de usuario y las evoluciones aún no implementadas. |
 | [third-party-credentials.md](../docs/third-party-credentials.md) | Contrato implementado de emisión, expiración, rotación/revocación y contexto autenticado. Explica migración de claves y límites de exposición para terceros y operador. |
 | [vault-capacity-fix-2026-11-02.md](../docs/vault-capacity-fix-2026-11-02.md) | Explica coherencia de snapshots, revisión durable y replay concurrente en admisión de desembolsos. Es la motivación de las guardas de capacidad de servicio/repositorio y sus regresiones. |
@@ -478,6 +479,7 @@ Smoke checks orientados a una instancia desplegada y condicionados a su configur
 | --- | --- |
 | [smoke-relayer.mjs](../scripts/smoke-relayer.mjs) | Comprueba readiness/autenticación del relayer, redes y estado de sus tres relayers testnet y anuncio de Monad x402. Solo consulta; la salida describe el relayer conectado, no la matriz completa de producto. |
 | [smoke-server.mjs](../scripts/smoke-server.mjs) | Smoke HTTP dentro del contenedor API: salud, autenticación y Baneco como principal live. `--real-qr` añade emisión, replay, consulta y cancelación de QR de Bs 0.10; por defecto no crea ese cobro. |
+| [verify-clean-install.mjs](../scripts/verify-clean-install.mjs) | SEC-16 (`npm run verify:clean`): instala el HEAD confirmado en un worktree temporal con `npm ci --ignore-scripts`, exige que `tilcai-core` sea el paquete publicado con la versión del lockfile y no un enlace local, y corre lint, typecheck y tests. |
 
 ### `src/`
 
@@ -503,7 +505,7 @@ Servidor Fastify, autenticación y módulos de rutas.
 | Archivo | Responsabilidad y relación con el proyecto |
 | --- | --- |
 | [accounts-routes.ts](../src/apps/api/accounts-routes.ts) | API de emisión, listado y consulta de cuentas EVM/Stellar; valida red, referencia y credencial pública del owner. Traduce la entidad interna a cuenta pública, enlaces y eventos; aplica aislamiento mediante el tenant autenticado. |
-| [auth.ts](../src/apps/api/auth.ts) | Utilidades de autenticación HTTP: extrae Bearer, reconoce loopback y compara secretos en tiempo constante cuando las longitudes coinciden. Las políticas de tenant y scope se aplican desde el hook de `server.ts`. |
+| [auth.ts](../src/apps/api/auth.ts) | Utilidades de autenticación HTTP: extrae Bearer, reconoce loopback (que solo concede algo con `TILCAI_DEV_LOOPBACK`, SEC-04) y compara secretos en tiempo constante cuando las longitudes coinciden. Las políticas de tenant y scope se aplican desde el hook de `server.ts`. |
 | [main.ts](../src/apps/api/main.ts) | Entrada de API independiente: construye contexto y servidor y escucha en host/puerto configurados. No inicia por sí misma el worker de reconciliación; requiere operarlo aparte sobre la misma base local. |
 | [monitor-routes.ts](../src/apps/api/monitor-routes.ts) | Expone eventos, snapshots y stream SSE del monitor; recibe webhook del relayer con cuerpo crudo para verificar firma. Gestiona cursores, latidos y cierre de conexiones SSE durante el apagado del servidor. |
 | [readiness-routes.ts](../src/apps/api/readiness-routes.ts) | Registra `/ready`, calcula los relayers esperados y comparte resultados durante cinco segundos. Permite consultar modo `transactional` antes de activar mainnet y recibe el estado del worker cuando corre en el proceso. |
@@ -971,6 +973,7 @@ Pruebas offline, HTTP inyectado y concurrencia local de repositorios.
 | [app-context-tenants.test.ts](../test/unit/app-context-tenants.test.ts) | Verifica sincronización de claves legacy al arranque, revocación al retirarlas y arranque cerrado ante conflicto. Protege que no siga activa una clave quitada de configuración. |
 | [cctp.test.ts](../test/unit/cctp.test.ts) | Prueba parser CCTP V2, target forwarder y hooks y rechazos de mensajes incompatibles. Comprueba que destino/importe/token coinciden y no dependen del JSON decodificado de Iris. |
 | [config-networks.test.ts](../test/unit/config-networks.test.ts) | Cubre selección testnet/mainnet y validación de variables, separación de recursos e interruptores. Los resultados verifican código de configuración, no disponibilidad de RPC o despliegue remoto. |
+| [dev-loopback.test.ts](../test/unit/dev-loopback.test.ts) | SEC-04: sin `TILCAI_DEV_LOOPBACK` ni 127.0.0.1, ::1 ni una petición remota que entra por un proxy local obtienen el operador; con el modo encendido solo el host lo obtiene, una credencial inválida no cae a él y las claves de operador tienen prioridad. También comprueba que `system.started` informa el modo. |
 | [crosschain-monad.test.ts](../test/unit/crosschain-monad.test.ts) | Comprueba parámetros Monad, quotes con dominio/token propios y selección de adaptador para pagos/modos. Evita usar relayer/router de Fuji en una operación de Monad. |
 | [crosschain-service.test.ts](../test/unit/crosschain-service.test.ts) | Suite de máquina crosschain: cotización, modos, replay, autorización, burn, atestación, mint, recibo y fallos. Usa evidencia controlada para probar reintentos e incertidumbre sin otra transferencia real. |
 | [crosschain-tenancy.test.ts](../test/unit/crosschain-tenancy.test.ts) | Verifica pertenencia de quotes/pagos y que terceros ajenos reciben NOT_FOUND. Cubre claves idempotentes por tenant y rechazo de operaciones/autorizaciones sobre recursos ajenos. |
@@ -989,6 +992,7 @@ Pruebas offline, HTTP inyectado y concurrencia local de repositorios.
 | [repository-sqlite.test.ts](../test/unit/repository-sqlite.test.ts) | Ejecuta contrato de repositorios SQLite y pruebas SQL de inmutabilidad, hashes, cuotas y concurrencia. Incluye reapertura y procesos separados sobre el mismo archivo local. |
 | [sponsored-quota.test.ts](../test/unit/sponsored-quota.test.ts) | Prueba que una cuota admita una sola operación concurrente y que replay/reintentos no cobren doble. Distingue rechazo probado, envío incierto y autorización vencida para liberar o retener cupo. |
 | [stellar-network-compat.test.ts](../test/unit/stellar-network-compat.test.ts) | Comprueba mapeo mainnet/pubnet y conservación de IDs/commitments de authority v1. Incluye roundtrip JSON y quotes SQLite históricas sin reescritura. |
+| [supply-chain.test.ts](../test/unit/supply-chain.test.ts) | SEC-16: un solo lockfile; la misma versión exacta de Node en `.nvmrc`, engines, CI e imagen; imágenes por digest; Actions por commit; publicación y despliegue con `if: false`. Solo lee archivos. |
 | [stellar-sca.test.ts](../test/unit/stellar-sca.test.ts) | Prueba factory/owner/despliegue de cuenta y estado/evidencia/submitter del vault Soroban con fakes. Cubre precisión i128, destinatarios y aislamiento entre vaults de distintas redes. |
 | [tenant-cli.test.ts](../test/unit/tenant-cli.test.ts) | Verifica creación, claves, revocación, suspensión y salida JSON de comandos tenant. Incluye invocaciones reales del CLI contra una base temporal sin red. |
 | [tenant-credentials.test.ts](../test/unit/tenant-credentials.test.ts) | Cubre expiración, entorno, rotación atómica, migración y contexto auth de claves de terceros. Comprueba que privilegios y expiración no aumenten al rotar y que una credencial inválida no herede loopback. |

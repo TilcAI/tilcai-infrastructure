@@ -5,19 +5,23 @@
 # Build context: parent directory containing tilcai-infrastructure.
 # Private package credentials are supplied only as a BuildKit npmrc secret.
 
-ARG NODE_VERSION=24
-ARG LITESTREAM_VERSION=0.3.13
+# Base images by version and digest: a tag can be republished with different contents. The Node version
+# matches .nvmrc (test/unit/supply-chain.test.ts checks it); update both, and the digest, on purpose.
+ARG NODE_IMAGE=node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+ARG LITESTREAM_IMAGE=litestream/litestream:0.3.13@sha256:027eda2a89a86015b9797d2129d4dd447e8953097b4190e1d5a30b73e76d8d58
 
-FROM litestream/litestream:${LITESTREAM_VERSION} AS litestream
+FROM ${LITESTREAM_IMAGE} AS litestream
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
-FROM node:${NODE_VERSION}-bookworm-slim AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /srv/tilcai-infrastructure
 COPY tilcai-infrastructure/package.json tilcai-infrastructure/package-lock.json ./
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true npm ci
+# Runtime dependencies only (tsx runs the TypeScript sources), without install scripts: none of them needs one
+# here (esbuild ships its binary per platform; bigint-buffer, bufferutil and utf-8-validate fall back to JS).
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
-FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+FROM ${NODE_IMAGE} AS runtime
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.revision=$VCS_REF
 LABEL org.opencontainers.image.source=https://github.com/TilcAI/tilcai-infrastructure

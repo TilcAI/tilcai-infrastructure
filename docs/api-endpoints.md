@@ -28,7 +28,7 @@ Idempotency-Key: <CLAVE_ESTABLE_DE_LA_OPERACION>
 | Secreto del proveedor | `/v1/qr/webhooks/...` | Header ATC o query Baneco; no Bearer TilcAI |
 | Token Vendis / control de simulador | `/mock/vendis/...` | Autenticación propia, descrita más adelante |
 
-Las claves de las variables de operador seleccionadas por entorno tienen scope **`payments`**, por lo que no conceden automáticamente `accounts:read/write`. El operador administra tenants y emite claves scoped por CLI. Sin claves de operador configuradas, una petición sin Authorization desde loopback puede entrar como operador con todos los scopes para desarrollo; una credencial presentada e inválida no se convierte en acceso local.
+Las claves de las variables de operador seleccionadas por entorno tienen scope **`payments`**, por lo que no conceden automáticamente `accounts:read/write`. El operador administra tenants y emite claves scoped por CLI. Sin claves de operador configuradas solo autentican las claves emitidas. Únicamente con `TILCAI_DEV_LOOPBACK=true` (desarrollo local, prohibido en mainnet) una petición sin Authorization desde loopback entra como operador con todos los scopes; una credencial presentada e inválida nunca se convierte en acceso local (SEC-04).
 
 La autenticación comprueba tenant activo, revocación, entorno y caducidad. Ver [credenciales](third-party-credentials.md) y [módulo tenants](../src/modules/tenants/README.md). No existe administración HTTP de tenants/claves.
 
@@ -323,7 +323,7 @@ Consulta el log cada segundo y notifica inmediatamente eventos locales; envía p
 
 Cuerpo JSON `{id,event,payload,timestamp?}`. `id/event` strings, `payload` objeto; el parser trunca identificadores a 80 caracteres. Header **`X-Signature: base64(HMAC-SHA256(signingKey, bytesExactosDelBody))`**. No serializar de nuevo el JSON al calcular la firma.
 
-Usa el signing key seleccionado por entorno. Sin signing key solo acepta origen loopback. Firma incorrecta: **401**; JSON/forma inválida: **400**. **200 `{ok:true,stored:true|false}`**; `stored:false` para entrega ya registrada/deduplicada.
+Usa el signing key seleccionado por entorno. Sin signing key rechaza toda notificación, salvo las de loopback con `TILCAI_DEV_LOOPBACK=true` (SEC-04). Firma incorrecta: **401**; JSON/forma inválida: **400**. **200 `{ok:true,stored:true|false}`**; `stored:false` para entrega ya registrada/deduplicada.
 
 El webhook crea eventos y correlación. No confirma un pago ni desembolso por sí mismo: el servicio sigue consultando la cadena. La firma entrante no es el formato `v1=...` del push saliente al tablero.
 
@@ -408,7 +408,7 @@ Sin Bearer. Query **`?key=<SECRETO_WEBHOOK_EFECTIVO>`**; el código comparte `qr
 
 Fuente: [rutas](../src/modules/qrsimple/routes.ts), [servicio](../src/modules/qrsimple/service.ts). Siete operaciones solo con `QR_MOCK_ENABLED=true`. No son el gateway live. No se comparte automáticamente el aislamiento por tenant del gateway en estas rutas compatibles.
 
-**Control de simulador:** loopback, `?key=<QR_MOCK_SIMULATOR_KEY>` o Bearer de las claves operadoras efectivas. Un Bearer emitido a un tenant de terceros no basta. Las rutas generate/get usan el token de login Vendis, no API key TilcAI.
+**Control de simulador:** `?key=<QR_MOCK_SIMULATOR_KEY>`, loopback solo con `TILCAI_DEV_LOOPBACK=true` (SEC-04), o Bearer de las claves operadoras efectivas. Un Bearer emitido a un tenant de terceros no basta. Las rutas generate/get usan el token de login Vendis, no API key TilcAI.
 
 ### 35. POST `/mock/vendis/api/v1/login`
 

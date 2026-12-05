@@ -27,8 +27,8 @@ Archivos:
 Por omisión la API escucha solo en loopback (`API_HOST=127.0.0.1`) y el Compose publica el puerto
 en `127.0.0.1`. Para probar desde el teléfono o un portátil de la misma red:
 
-- **Sin Docker:** `API_HOST=0.0.0.0` y `TILCAI_API_KEYS=<clave>` en `.env`. **Sin clave, solo
-  responde a loopback**: desde otro equipo todo da 401.
+- **Sin Docker:** `API_HOST=0.0.0.0` y `TILCAI_API_KEYS=<clave>` en `.env`. Sin clave todo da 401,
+  también desde el propio equipo, salvo con `TILCAI_DEV_LOOPBACK=true` (solo este equipo, SEC-04).
 - **Con Docker:** en `deploy/docker-compose.yml`, el puerto de `tilcai` pasa de
   `"127.0.0.1:${TILCAI_PORT:-8787}:8787"` a `"${TILCAI_PORT:-8787}:8787"` (o a la IP LAN del
   servidor) y se define `TILCAI_API_KEYS` en `deploy/.env`. Alternativa sin tocar nada: un túnel
