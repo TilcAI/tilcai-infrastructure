@@ -31,6 +31,16 @@ Rama `feat/jose-dec04-integration` sobre `origin/main` en `995d2b2282cbcc8f0f010
 
 La suite actual pasó lint, typecheck y **345/345** unitarios con red deshabilitada y Core 0.1.0 instalado. Las verificaciones adicionales de Nginx y Redis pasaron por separado. `origin/main` sigue en `995d2b2282cb`. SEC-01 #61 y el PR #76 siguen abiertos.
 
-### Publicación pendiente
+### Validación previa a publicación · 5 de diciembre de 2026
 
-Usar referencias a las cinco issues y los commits anteriores en un PR borrador. Mantener las issues abiertas hasta sus respectivos criterios de cierre. Conservar este checkpoint como evidencia para Notion dev_docs. Antes de habilitar cambios operativos, resolver las dependencias y adjuntar los resultados de las pruebas pendientes.
+- SEC-03 **LOCAL VERIFIED**. La revisión independiente de solo lectura identificó dos P2. `0a9044a` reenvía en Compose los secretos mainnet, usa diagnósticos propios para fallos de emisión ATC y redacta el paquete crudo en errores de protocolo. Pasaron **36/36** pruebas focalizadas y `docker compose config` con valores sintéticos. Queda pendiente comprobar el proxy/APM desplegado y coordinar el corte con los bancos.
+- N-08 **PARTIAL**. `749f330` fija Foundry, Solidity y bibliotecas para la ejecución offline en contenedor. Compilaron 83 fuentes y pasaron V1 y V2, **2/2** controles positivos con mocks. El saldo previo y el rollback asociados a la falla quedaron fuera de las pruebas ejecutadas. Se prepararon el inventario de campos y el procedimiento de cotejo. El bytecode desplegado sigue pendiente de acceso de solo lectura autorizado. [Registro de N-08](docs/n08-router-research.md)
+- SEC-14 **PARTIAL**. La política sigue opt-in. Producto debe aprobar orígenes económicos, bandas, spread, divergencia y variación temporal. El equipo de `optipagos-backend` debe almacenar la evidencia de la cotización dentro de la transacción idempotente de compra.
+- N-15 **REVIEW PENDING**. Saúl y Omar deben acordar la frontera, el formato de autoridad y la adopción del fixture por Core antes de activar el adaptador. El PR #76 permanece abierto y fuera de la rama.
+- SEC-11 **PARTIAL**. El pull del digest exacto en GHCR y la lectura de metadatos del paquete devolvieron `403` con el acceso local disponible. El workflow focalizado prueba el pull con el token de Actions y el mismo permiso `packages: read` que usa la CI existente. La consulta real por ID y su recuperación siguen pendientes del binario exacto. La recuperación conjunta espera SEC-01 #61.
+- Core privado. El npmrc existente no permitió bajar el artefacto exacto de Core 0.1.0 y npm devolvió `401`. La credencial HTTPS existente obtuvo `403` en metadatos del paquete. La instalación limpia y la imagen canónica siguen pendientes de resultados en el workflow existente de GitHub Actions.
+- Validación integral offline en Node 24.23.0 con el paquete 0.1.0 instalado localmente. Pasaron lint, typecheck, **346/346** unitarios y ambas suites Soroban **5/5**. Las pruebas previas de Nginx, Redis y Core 0.3.0 respaldan áreas que no cambiaron en esta etapa. `git diff --check` pasó.
+
+### Publicación controlada
+
+El Draft PR usa referencias a las cinco issues y mantiene sus estados. El CI normal cubre `npm ci` con la autenticación del repositorio. La ejecución manual de `ci-cd.yml`, cuando la API la autoriza, reutiliza `verify` para construir la imagen canónica. El workflow focalizado cubre los controles positivos CCTP y la lectura de la imagen del Relayer. Las condiciones de publicación y despliegue en `ci-cd.yml` siguen desactivadas.

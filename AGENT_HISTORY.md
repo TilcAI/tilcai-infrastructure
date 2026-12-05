@@ -9525,3 +9525,180 @@ Continué en `feat/jose-dec04-integration` y dejé cuatro commits locales adicio
 Pasaron **345/345 unitarios**, lint, typecheck y las pruebas aisladas de Nginx y Redis. N-08 sigue pendiente de las dependencias de compilación y de la verificación autorizada del bytecode. N-15 sigue pendiente del acuerdo de integración con Core.
 
 Todo quedó local. Actualicé el checkpoint con la evidencia y los pendientes. [CHECKPOINT.md](E:/propioJOSE/stellar/tilcai-audit/tilcai-infrastructure/CHECKPOINT.md)
+
+## 2026-12-05T05:39:15Z · joseemen11 · Codex (GPT-6)
+
+- **Sesión:** 01a2431c-8a5a-7490-b204-91c169215c76
+- **Rama:** feat/jose-dec04-integration
+- **Repositorios:** tilcai-infrastructure
+
+### Prompt
+
+> # TILCAI — Resolución final de bloqueos y publicación controlada
+>
+> Continuar desde el estado actual de `feat/jose-dec04-integration` y CHECKPOINT.md.
+>
+>
+>
+> Se ha verificado remotamente que `origin/main` permanece en `995d2b2282cbcc8f0f0107efac7210054786b225`, con CI exitoso. PR #76 y SEC-01 #61 siguen abiertos.
+>
+>
+>
+> No repetir las implementaciones A–E ni realizar otra auditoría integral histórica.
+>
+> ## 1. Resolver los bloqueos técnicamente alcanzables
+>
+> ### N-08 #34
+>
+> Queda autorizada la instalación local de las dependencias oficiales y versionadas necesarias para compilar los contratos con Foundry.
+>
+> - Revisar dependencias declaradas, versiones y submódulos.
+> - No actualizar contratos ni dependencias arbitrariamente.
+> - Ejecutar las pruebas offline de los routers V1 y V2.
+> - Comprobar control positivo, saldo previo, revert, rollback, nonce y ausencia de efectos financieros.
+> - Registrar evidencia reproducible.
+> - Preparar el inventario de contratos y el procedimiento de contraste de bytecode.
+> - No ejecutar transacciones, despliegues ni consultas RPC externas sin autorización específica.
+>
+> ### Instalación reproducible de Core
+>
+> Investigar el 401 de GitHub Packages utilizando los mecanismos de autenticación existentes.
+>
+>
+>
+> Comprobar si las credenciales autorizadas disponibles permiten descargar el artefacto fijado en el lockfile.
+>
+>
+>
+> No mostrar tokens, copiarlos a archivos versionados ni ampliar permisos automáticamente.
+>
+>
+>
+> Si se resuelve el acceso, ejecutar npm ci limpio y construir la imagen Docker canónica.
+>
+> ### SEC-11 #70
+>
+> Investigar el 403 de GHCR.
+>
+>
+>
+> Si existe acceso autorizado a la imagen exacta del Relayer, validar su persistencia real, consulta por ID, reinicio y recuperación con Redis aislado.
+>
+>
+>
+> No reemplazar el binario fijado por otra versión únicamente para obtener pruebas verdes.
+>
+>
+>
+> Mantener pendiente el restore conjunto con SQLite mientras SEC-01 no satisfaga sus criterios.
+>
+> ### SEC-14 #73 y N-15 #41
+>
+> No inventar decisiones comerciales ni modificar repositorios de otros responsables.
+>
+>
+>
+> Conservar las implementaciones y pruebas existentes.
+>
+>
+>
+> Documentar con precisión qué decisiones, aprobaciones e integraciones faltan.
+>
+> ## 2. Revisión focalizada independiente
+>
+> Realizar una única revisión final de los cambios acumulados, preferentemente mediante un revisor independiente de solo lectura, sin crear worktrees.
+>
+>
+>
+> Priorizar:
+>
+> - Autenticación y aislamiento de webhooks.
+> - Exposición de secretos mediante logs, errores y proxies.
+> - Precisión financiera y consistencia FX.
+> - Compatibilidad de firmas y compromisos Stellar.
+> - Persistencia, recuperación e idempotencia.
+> - Configuración segura por defecto.
+> - Compatibilidad con SEC-16 y SEC-04.
+> - Ausencia de regresiones en comportamientos existentes.
+>
+> Corregir todos los hallazgos P1/P2 reproducibles introducidos por esta entrega.
+>
+>
+>
+> No ampliar el alcance a issues de otros responsables.
+>
+> ## 3. Validación final
+>
+> Ejecutar pruebas focalizadas sobre las correcciones nuevas.
+>
+>
+>
+> Si hubo cambios de código o configuración, ejecutar una única validación integral final con lint, typecheck y suite offline.
+>
+>
+>
+> Distinguir explícitamente pruebas ejecutadas, omitidas y bloqueadas.
+>
+>
+>
+> No declarar instalación reproducible ni imagen canónica verificadas si el acceso al registro sigue fallando.
+>
+> ## 4. Publicación autorizada
+>
+> Si no quedan hallazgos bloqueantes introducidos por esta entrega:
+>
+> - Confirmar árbol limpio y commits coherentes.
+> - Verificar nuevamente el estado remoto.
+> - Integrar cambios recientes de main únicamente cuando sean necesarios y compatibles.
+> - Preservar stashes y cambios ajenos.
+> - Realizar un único push de `feat/jose-dec04-integration`.
+> - Abrir un Draft PR contra main.
+> - Referenciar las cinco issues mediante Refs o Related, nunca mediante Closes o Fixes automáticos.
+> - Adjuntar evidencia individual, dependencias y riesgos residuales.
+> - Solicitar revisión a Saúl y Omar.
+> - No fusionar el PR.
+> - No cerrar issues.
+> - No desplegar ni activar funcionalidades financieras.
+>
+> Los bloqueos externos documentados no impiden publicar un Draft PR seguro, siempre que no se presenten como resueltos.
+>
+>
+>
+> No esperar en bucle la CI remota. Registrar su estado inicial.
+>
+> ## 5. Entregable
+>
+> Actualizar CHECKPOINT.md y devolver:
+>
+> - URL del Draft PR.
+> - SHA publicado.
+> - Estado por issue.
+> - Resultados finales de pruebas.
+> - Bloqueos externos pendientes.
+> - Decisiones requeridas del equipo.
+> - Estado de CI.
+> - Confirmación de un único push y ausencia de merge o despliegue.
+>
+> Ejecutar directamente. No responder únicamente con un plan ni repetir trabajo ya validado.
+>
+> ## Restricción adicional — No instalar herramientas en el equipo anfitrión
+>
+> - No instalar software, SDK, compiladores, Foundry, dependencias globales ni modificar variables de entorno permanentes del equipo.
+> - No solicitar permisos de administrador.
+> - Reutilizar exclusivamente las herramientas y contenedores disponibles.
+> - Si una validación requiere nuevas dependencias, priorizar GitHub Actions o contenedores desechables.
+> - Para N-08, preparar una ejecución reproducible de Foundry en CI, con dependencias y versiones fijadas, exclusivamente offline y sin fondos reales.
+> - Para Core, aprovechar la autenticación existente de GitHub Actions y verificar la instalación limpia mediante npm ci.
+> - Para la imagen canónica Docker, reutilizar el job verify existente, mediante ejecución manual autorizada si corresponde.
+> - Para el Relayer, comprobar si GitHub Actions dispone de permisos autorizados para descargar la imagen exacta de GHCR. No ampliar permisos automáticamente.
+> - No modificar el pipeline existente innecesariamente ni debilitar sus controles.
+> - Agrupar las validaciones adicionales para minimizar ejecuciones y consumo de minutos de CI.
+> - Si una prueba sigue bloqueada por accesos externos, documentarla y continuar.
+> - Realizar un único push final y abrir el Draft PR según las instrucciones anteriores.
+> - No repetir las 345 pruebas locales ya aprobadas si no existen nuevos cambios que lo justifiquen.
+>
+> Continuar directamente desde CHECKPOINT.md.
+
+### Salida
+
+La revisión independiente detectó dos P2 de SEC-03 y se corrigieron en `0a9044a`. Pasaron 36 pruebas focalizadas, Compose con valores sintéticos, lint, typecheck, 346 unitarios y ambas suites Soroban 5/5. `749f330` fija el workflow de Foundry y la comprobación de acceso al digest exacto del Relayer. Los controles positivos de CCTP pasaron 2/2 en un contenedor sin red. El contraste de bytecode desplegado sigue pendiente de autorización y la reproducción de la falla queda fuera de la asistencia. Core y GHCR devolvieron 401 y 403 en local. SEC-01, las decisiones de Producto sobre FX y la integración coordinada de N-15 siguen pendientes. El detalle de publicación y el estado inicial de Actions se registran en CHECKPOINT.md y en el Draft PR.
