@@ -471,4 +471,44 @@ CREATE TABLE solana_issuances (
 );
 `,
   },
+  {
+    // SEC-06: the bank's state and the money it reported are kept apart, and every payment is stored once by its bank reference.
+    // The ordinal is provisional: other security branches may also add one, so coordinate before merging.
+    // Preserve the pre-change evidence separately; never expose an inferred legacy payment as deliverable.
+    // Do not drop the ledger on rollback: restore a verified backup or fix forward after reviewing the money.
+    id: 12,
+    sql: `
+ALTER TABLE qr_collections ADD COLUMN bank_status TEXT NOT NULL DEFAULT 'PENDING';
+ALTER TABLE qr_collections ADD COLUMN reconciliation TEXT NOT NULL DEFAULT 'NONE';
+ALTER TABLE qr_collections ADD COLUMN reconciliation_note TEXT;
+UPDATE qr_collections SET bank_status = status;
+CREATE TABLE qr_collection_legacy_payments (
+  collection_id TEXT PRIMARY KEY REFERENCES qr_collections(id),
+  amount_cents INTEGER,
+  paid_at TEXT,
+  payer_name TEXT,
+  payer_bank TEXT,
+  payer_account TEXT,
+  bank_reference TEXT
+);
+INSERT INTO qr_collection_legacy_payments
+SELECT id, paid_amount_cents, paid_at, payer_name, payer_bank, payer_account, bank_reference FROM qr_collections WHERE status = 'PAID';
+UPDATE qr_collections SET status = 'ERROR', reconciliation = 'LEGACY',
+  reconciliation_note = 'paid before SEC-06: unverified evidence archived; manual bank reconciliation required',
+  paid_amount_cents = NULL, paid_at = NULL, payer_name = NULL, payer_bank = NULL, payer_account = NULL, bank_reference = NULL
+WHERE status = 'PAID';
+CREATE TABLE qr_collection_payments (
+  collection_id TEXT NOT NULL REFERENCES qr_collections(id),
+  bank_reference TEXT NOT NULL CHECK (length(trim(bank_reference)) > 0),
+  amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0 AND amount_cents <= 9007199254740991),
+  paid_at TEXT,
+  payer_name TEXT,
+  payer_bank TEXT,
+  payer_account TEXT,
+  recorded_at TEXT NOT NULL,
+  conflicted INTEGER NOT NULL DEFAULT 0 CHECK (conflicted IN (0, 1)),
+  PRIMARY KEY (collection_id, bank_reference)
+) WITHOUT ROWID;
+`,
+  },
 ];

@@ -32,7 +32,18 @@ export function collectionJson(c: Collection, o: { withImage: boolean }) {
   return {
     id: c.id,
     reference: c.reference,
+    /** PAID only when `reconciliation.state` is COVERED: the one state a caller may deliver on. */
     status: c.status,
+    /** What the issuing bank last said, untouched. */
+    bank_status: c.bankStatus,
+    reconciliation: {
+      state: c.reconciliation,
+      expected: centsToAmount(c.amountCents),
+      received: centsToAmount(c.paidAmountCents ?? 0),
+      remaining: centsToAmount(Math.max(0, c.amountCents - (c.paidAmountCents ?? 0))),
+      surplus: centsToAmount(Math.max(0, (c.paidAmountCents ?? 0) - c.amountCents)),
+      note: c.reconciliationNote,
+    },
     status_message: c.statusMessage,
     provider: c.provider,
     provider_ref: c.providerRef,
@@ -45,7 +56,7 @@ export function collectionJson(c: Collection, o: { withImage: boolean }) {
     ...(o.withImage ? { qr_image: c.imageBase64 } : {}),
     payment:
       c.status === "PAID"
-        ? { amount: centsToAmount(c.paidAmountCents ?? c.amountCents), paid_at: c.paidAt, payer_name: c.payerName, payer_bank: c.payerBank, payer_account: c.payerAccount, bank_reference: c.bankReference }
+        ? { amount: centsToAmount(c.paidAmountCents ?? 0), paid_at: c.paidAt, payer_name: c.payerName, payer_bank: c.payerBank, payer_account: c.payerAccount, bank_reference: c.bankReference }
         : null,
     attempts: c.attempts,
     created_at: c.createdAt,

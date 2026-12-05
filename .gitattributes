@@ -1,2 +1,3 @@
 # Dos ramas que añaden entradas al historial se combinan sin conflicto.
-AGENT_HISTORY.md merge=union
+# El prompt literal puede contener espacios finales (por ejemplo, saltos Markdown).
+AGENT_HISTORY.md merge=union whitespace=-blank-at-eol

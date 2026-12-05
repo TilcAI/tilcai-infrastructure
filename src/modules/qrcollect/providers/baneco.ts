@@ -175,9 +175,9 @@ export class BanecoProvider implements QrProvider {
     const code = Number(body.statusQrCode ?? body.statusQRCode);
     const state: CollectionState = code === 0 ? "PENDING" : code === 1 ? "PAID" : code === 9 ? "CANCELLED" : "ERROR";
     if (!Number.isInteger(code)) throw new ProviderError(this.id, "invalid-response", "statusQR answered without a status code");
+    // A multi-use QR lists several payments, and may do so before the bank calls it paid: all of them go to the gateway.
     const list = Array.isArray(body.payment) ? body.payment : isRecord(body.payment) ? [body.payment] : [];
-    const p = list.filter(isRecord).at(-1);
-    return { state, message: str(body.message), payment: state === "PAID" && p ? payment(p) : null };
+    return { state, message: str(body.message), payments: list.filter(isRecord).map(payment) };
   }
 
   async cancel(providerRef: string): Promise<void> {
