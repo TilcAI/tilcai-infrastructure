@@ -16,8 +16,10 @@ const subnet = `198.18.${randomBytes(1)[0]}`;
 const data = `${prefix}-data`;
 const restored = `${prefix}-restored`;
 const backup = `${prefix}-backup`;
+const damaged = `${prefix}-damaged`;
 const primary = `${prefix}-primary`;
 const replacement = `${prefix}-replacement`;
+const rejectedRestore = `${prefix}-rejected-restore`;
 const runEnv = { RELAYER_REDIS_PASSWORD: password, RELAYER_REDIS_MAXMEMORY: "32mb" };
 const mountEntrypoint = `type=bind,src=${entrypoint},dst=/test/entrypoint.sh,readonly`;
 
@@ -58,7 +60,7 @@ try {
 
   ok(["network", "create", "--internal", "--subnet", `${subnet}.0/28`, storage]);
   ok(["network", "create", "--internal", "--subnet", `${subnet}.16/28`, outside]);
-  for (const volume of [data, backup, restored]) ok(["volume", "create", volume]);
+  for (const volume of [data, backup, restored, damaged]) ok(["volume", "create", volume]);
   start(primary, data);
   await waitForRedis(primary);
   const peer = docker(["run", "--rm", "--network", storage, "-e", "REDISCLI_AUTH", image,
@@ -84,17 +86,24 @@ try {
   assert.deepEqual(redis(primary, ["LRANGE", "relayer:queue:synthetic", "0", "-1"]), { status: 0, output: "synthetic" });
   ok(["stop", primary]);
 
-  for (const [source, destination] of [[data, backup], [backup, restored]]) {
+  for (const [source, destination] of [[data, backup], [backup, restored], [backup, damaged]]) {
     ok(["run", "--rm", "--network", "none", "--mount", `type=volume,src=${source},dst=/source,readonly`,
       "--mount", mountData(destination), "--entrypoint", "/bin/sh", image, "-ec", "cp -a /source/. /data/"]);
   }
+  // Simulate an incomplete backup on a disposable copy of this test's AOF.
+  ok(["run", "--rm", "--network", "none", "--mount", mountData(damaged), "--entrypoint", "/bin/sh", image, "-ec",
+    "cd /data/appendonlydir && file=$(awk '$NF == \"i\" { print $2 }' appendonly.aof.manifest | tail -n 1) && test -s \"$file\" && truncate -s -1 \"$file\""]);
+  start(rejectedRestore, damaged);
+  assert.equal(ok(["wait", rejectedRestore]), "1");
+  assert.match(ok(["logs", rejectedRestore]), /unexpected end of file/i);
+
   start(replacement, restored);
   await waitForRedis(replacement);
   assert.deepEqual(getStatus(replacement), { status: 0, output: "pending" });
   assert.deepEqual(redis(replacement, ["LRANGE", "relayer:queue:synthetic", "0", "-1"]), { status: 0, output: "synthetic" });
-  console.log(`SEC-11 Redis ACL, isolation, restart and restore passed on ${image}`);
+  console.log(`SEC-11 Redis ACL, isolation, restart, restore and truncated AOF rejection passed on ${image}`);
 } finally {
-  docker(["rm", "-f", primary, replacement]);
+  docker(["rm", "-f", primary, replacement, rejectedRestore]);
   docker(["network", "rm", storage, outside]);
-  docker(["volume", "rm", data, backup, restored]);
+  docker(["volume", "rm", data, backup, restored, damaged]);
 }
